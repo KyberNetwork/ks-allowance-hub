@@ -321,7 +321,8 @@ test/
   base/            HubBase, SchemaHash, SignerAuthenticatorBase, V2TestBase
   mocks/           callee, hook, permit token, signer authenticator and token mocks
   types/           Eip712 and SchemaAudit suites
-  libraries/       ArrayHelper, PermitHash
+  gas/             GasSnapshots suite
+  libraries/       PermitHash
   artifacts/       Multicall3 and Permit2 creation code
 script/
   DeployKSAllowanceHubV2.s.sol, AddWhitelistedCalleesV2.s.sol
@@ -332,7 +333,7 @@ script/
 
 ```shell
 forge test                                 # the whole suite
-FOUNDRY_PROFILE=deep forge test            # 10,000 fuzz runs per property
+FOUNDRY_PROFILE=deep forge test            # 1,000 fuzz runs per property
 forge coverage --ir-minimum --report summary
 ```
 
@@ -342,7 +343,7 @@ The files under `test/base`, `test/mocks` and `test/libraries` use relative path
 repository that holds this repository as a submodule can then inherit the files. Such a repository
 overrides `V2TestBase._artifactsDir()` with the path of `test/artifacts/` inside the submodule.
 
-CI runs `forge test -vvv --isolate`. This command executes each top-level call as its own
+CI runs `FOUNDRY_PROFILE=solar forge test -vvv --isolate`. This command executes each top-level call as its own
 transaction. The command clears transient state between calls. An example of transient state is the
 value that `msgSender()` returns. Therefore a test can observe transient state only from inside a
 call to a callee.

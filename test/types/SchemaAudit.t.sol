@@ -21,7 +21,7 @@ import {SolutionApprovalLib} from 'src/types/SolutionApproval.sol';
  * @notice T712-SCHEMA — every typehash against the `encodeType` its own struct declares
  * @dev The struct is the source of truth. If a production type string differs from the struct, it
  * still passes every other case in the suite. The hub is consistent with itself, and Permit2
- * derives its witness typehash from the string that the hub supplies. Therefore the fork checks
+ * derives its witness typehash from the string that the hub supplies. Therefore the suite checks
  * the hub against itself.
  * @dev These schemas come from `forge bind-json`, which reads the struct declarations, so nothing
  * here is a transcription.

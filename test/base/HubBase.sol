@@ -38,7 +38,7 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 /**
  * @title HubBase
  * @notice Contract base for the {KSAllowanceHubV2} test batches. It deploys the hub with the real
- * Permit2 on a mainnet fork, connects the mocks, and builds and signs orders.
+ * Permit2 from its creation code, connects the mocks, and builds and signs orders.
  * @dev Every signature here comes from the literals in {V2TestBase}. This file must not use a
  * production type string, typehash or hashing library. If it does, the suite only proves that the
  * hub agrees with itself.
@@ -177,7 +177,7 @@ abstract contract HubBase is V2TestBase {
     );
   }
 
-  /// @dev Selects the single `SettleOrder` event that the hub emitted, from the logs of the fork
+  /// @dev Selects the single `SettleOrder` event that the hub emitted, from the recorded logs
   function _settlementLog() internal view returns (Vm.Log memory entry) {
     Vm.Log[] memory entries = vm.getRecordedLogs();
 

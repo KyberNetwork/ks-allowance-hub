@@ -52,10 +52,10 @@ contract RevertingAuthenticator is IAHV2Authenticator {
   }
 }
 
-/// @notice `DEL-*` and `NONCE-*` — delegation and withdrawal of an authenticator, and the
-/// unordered nonce bitmap of the hub.
+/// @notice `DEL-*` — delegation and withdrawal of an authenticator. The `NONCE-*` cases are in
+/// {NoncesTest}.
 contract DelegationTest is SignerAuthenticatorBase {
-  /// @dev One struct for each entry-point domain, as the fuzz contract of the frozen plan requires
+  /// @dev One struct for each entry-point domain
   struct DelegationFuzz {
     uint256 nonce;
     uint256 deadlineOffset;

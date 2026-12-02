@@ -59,13 +59,15 @@ library ERC20AllowanceLib {
     return allowanceHashes.hash();
   }
 
-  /// @dev Transfers `amounts[i]` of each allowance from `owner` to `targets[i]`. The first
-  /// `numPermit2Transfers` allowances move through the owner's Permit2 allowances at `permit2`.
-  /// The other allowances move through the owner's allowances to this contract.
-  /// @dev Reverts in each of these cases:
-  /// - The number of allowances is above 255.
-  /// - `numPermit2Transfers` exceeds the number of allowances.
-  /// - An amount exceeds its allowance.
+  /**
+   * @dev Transfers `amounts[i]` of each allowance from `owner` to `targets[i]`. The first
+   * `numPermit2Transfers` allowances move through the owner's Permit2 allowances at `permit2`.
+   * The other allowances move through the owner's allowances to this contract.
+   * @dev Reverts in each of these cases:
+   * - The number of allowances is above 255.
+   * - `numPermit2Transfers` exceeds the number of allowances.
+   * - An amount exceeds its allowance.
+   */
   function execute(
     ERC20Allowance[] calldata allowances,
     address owner,
