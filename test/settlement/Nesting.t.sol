@@ -32,9 +32,6 @@ import {NativeTransfer} from 'src/types/NativeTransfer.sol';
  * from the hub would match a wrong role.
  */
 contract NestingTest is SettlementBase {
-  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
-  bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
-
   /// @dev Native balance that the hub holds before a call, so that a nested order has native value
   /// to overspend
   uint256 internal constant PREFUND = 1 ether;

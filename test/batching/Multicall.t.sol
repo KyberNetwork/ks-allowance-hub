@@ -35,8 +35,6 @@ import {
 contract MulticallTest is SignerAuthenticatorBase {
   uint160 internal constant AMOUNT = 1 ether;
 
-  bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
-
   /// @dev The native balance that the hub holds before a call, so `msg.value + 1` is payable
   uint256 internal constant PREFUND = 1 ether;
   uint256 internal constant VALUE = 1 ether;

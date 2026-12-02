@@ -7,10 +7,9 @@ import {IAccessControl} from 'openzeppelin-contracts/contracts/access/IAccessCon
 
 import {IMulticall} from 'src/interfaces/base/IMulticall.sol';
 
-contract AddWhitelistedCalleesV2Script is BaseScript {
-  /// @dev Must match KSAllowanceHubV2.WHITELISTED_CALLEE_ROLE
-  bytes32 internal constant WHITELISTED_CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
+import {Constants} from 'src/libraries/Constants.sol';
 
+contract AddWhitelistedCalleesV2Script is BaseScript {
   function run(string[] memory chainIds) public multiChain(chainIds) {
     address allowanceHubV2 = _readAddress('allowance-hub-v2');
     address[] memory whitelistedCallees = _readAddressArray('whitelisted-callees');
@@ -18,9 +17,10 @@ contract AddWhitelistedCalleesV2Script is BaseScript {
     uint256 count;
     bytes[] memory grants = new bytes[](whitelistedCallees.length);
     for (uint256 i = 0; i < whitelistedCallees.length; i++) {
-      if (!IAccessControl(allowanceHubV2).hasRole(WHITELISTED_CALLEE_ROLE, whitelistedCallees[i])) {
+      if (!IAccessControl(allowanceHubV2)
+          .hasRole(Constants.WHITELISTED_CALLEE_ROLE, whitelistedCallees[i])) {
         grants[count++] = abi.encodeCall(
-          IAccessControl.grantRole, (WHITELISTED_CALLEE_ROLE, whitelistedCallees[i])
+          IAccessControl.grantRole, (Constants.WHITELISTED_CALLEE_ROLE, whitelistedCallees[i])
         );
       }
     }

@@ -45,6 +45,10 @@ abstract contract V2TestBase is Test {
   /// address. The address is written out and never imported.
   address internal constant ANY = address(0);
 
+  /// @dev Role that a callee must hold for an order to call the callee. The role is written out
+  /// and never imported, so a wrong role in the hub fails the suite.
+  bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
+
   // ---------------------------------------------------------------------------------------------
   // Actors
   // ---------------------------------------------------------------------------------------------

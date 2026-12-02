@@ -34,7 +34,6 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
  */
 contract ManagementTest is SignerAuthenticatorBase {
   // Role hashes, written out and not imported
-  bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
   bytes32 internal constant GUARDIAN_ROLE = keccak256('GUARDIAN_ROLE');
   bytes32 internal constant RESCUER_ROLE = keccak256('RESCUER_ROLE');
   bytes32 internal constant ADMIN_ROLE = bytes32(0);

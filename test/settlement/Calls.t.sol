@@ -36,9 +36,6 @@ contract CallsTest is SettlementBase {
   /// @dev The vendored Permit2 interface does not expose this selector, so the test writes it out
   bytes4 internal constant PERMIT2_INVALID_SIGNER = bytes4(keccak256('InvalidSigner()'));
 
-  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
-  bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
-
   // -------------------------------------------------------------------------------------------
   // OWN — the order's calls
   // -------------------------------------------------------------------------------------------

@@ -34,9 +34,6 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
  * `solverWallet` for an ERC20 transfer and `nftRecipient` for the NFT. Neither address is a callee.
  */
 contract SolutionTest is SettlementBase {
-  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
-  bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
-
   address internal solverWallet;
   address internal nftRecipient;
 
