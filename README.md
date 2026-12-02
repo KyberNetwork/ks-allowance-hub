@@ -344,14 +344,21 @@ committed. The dependencies `forge doc` declares do not currently install cleanl
 ```shell
 forge doc
 cd docs
-npm install --save-exact --legacy-peer-deps \
+pnpm pkg set type=module
+pnpm add --save-exact --allow-build='esbuild,vue-demi,!es5-ext' \
   vocs@2.10.3 \
   waku@1.0.0-rc.4 \
   react@19.3.1 \
   react-dom@19.3.1
-npm run dev      # serve locally
-npm run build    # build the static site
+pnpm dev      # serve locally
+pnpm build    # build the static site
 ```
+
+The generated `package.json` does not set `"type": "module"`. Without it, the build writes
+`dist/server/build.mjs` where waku expects `build.js`, and fails. pnpm refuses to install while a
+dependency has a build script that is neither allowed nor denied. `--allow-build` records each
+choice in `docs/pnpm-workspace.yaml`. The `es5-ext` script only prints a message, so the command
+denies it.
 
 See [Foundry's contract documentation guide](https://www.getfoundry.sh/forge/documentation#contract-documentation).
 
