@@ -19,29 +19,30 @@ import {
 /**
  * @title V2TestBase
  * @notice Global base for the V2 suite.
- * @dev Struct hashes come from {SchemaHash}, which derives them from the Solidity struct
+ * @dev Struct hashes come from {SchemaHash}. {SchemaHash} derives them from the Solidity struct
  * definitions through the `forge bind-json` schemas. This contract assembles digests from those
- * struct hashes: the hub and Permit2 domains, the typed-data envelope and the Permit2 permit
- * structures. Nothing here may import a production constant or hashing library: Permit2 derives
- * its typehash from the string the hub passes it, so a test that signs with the same production
- * constant would agree with a wrong type string as readily as with a right one.
- * `test/types/SchemaAudit.t.sol` compares the production constants against the schemas.
- *
- * The struct types are imported for their ABI shape only. Each one carries a `using ... global`
- * attachment, so the production hashers are reachable from any file that imports them. They are
- * never to appear on the expected side of an assertion.
+ * struct hashes. The digests are the hub and Permit2 domains, the typed-data envelope and the
+ * Permit2 permit structures.
+ * @dev This contract must not import a production constant or a production hashing library.
+ * Permit2 derives its typehash from the string that the hub passes to it. A test that signs with
+ * the same production constant agrees with a wrong type string in the same way as with a right
+ * type string. `test/types/SchemaAudit.t.sol` compares the production constants against the
+ * schemas.
+ * @dev This file imports the struct types for their ABI shape only. Each struct type has a
+ * `using ... global` directive, so any file that imports the type can reach the production
+ * hashers. The production hashers must never appear on the expected side of an assertion.
  */
 
 abstract contract V2TestBase is Test {
   /// @dev The real Permit2, deployed from its checked-in creation code
   address internal permit2;
 
-  /// @dev The suite's two ERC20s, 18 decimals and 6
+  /// @dev The two ERC20 tokens of the suite, with 18 decimals and 6 decimals
   address internal token18;
   address internal token6;
 
-  /// @dev Sentinel the hub uses for an order that specifies no counterparty: the zero address,
-  /// written out, never imported
+  /// @dev Sentinel that the hub uses for an order that specifies no counterparty. This is the zero
+  /// address. The address is written out and never imported.
   address internal constant ANY = address(0);
 
   // ---------------------------------------------------------------------------------------------
@@ -58,13 +59,14 @@ abstract contract V2TestBase is Test {
   address internal owner;
   uint256 internal ownerKey;
 
-  /// @dev Directory of the checked-in Permit2 and Multicall3 artifacts, relative to the project root
+  /// @dev Directory of the Permit2 and Multicall3 artifacts in the repository, relative to the root
+  /// of the project
   function _artifactsDir() internal pure virtual returns (string memory) {
     return 'test/artifacts/';
   }
 
-  /// @dev Deploys the real Permit2 on whatever chain the test is running, constructor and all, so
-  /// it scopes its EIP-712 domain to this deployment
+  /// @dev Deploys the real Permit2, with its constructor, on the chain of the test. Permit2 then
+  /// scopes its EIP-712 domain to this deployment.
   function _deployPermit2() internal returns (address) {
     return vm.deployCode(string.concat(_artifactsDir(), 'Permit2.json'));
   }
@@ -73,7 +75,7 @@ abstract contract V2TestBase is Test {
   // Permit2 digest, rebuilt rather than imported
   // ---------------------------------------------------------------------------------------------
 
-  /// @dev Permit2's `permitted` array, built from the order's ERC-20 allowances
+  /// @dev The `permitted` array of Permit2, built from the ERC-20 allowances of the order
   function lTokenPermissions(address[] memory tokens, uint256[] memory amounts)
     internal
     pure
@@ -85,20 +87,21 @@ abstract contract V2TestBase is Test {
     }
   }
 
-  /// @dev Read from the deployed Permit2, which is an external dependency rather than code under
-  /// test
+  /// @dev Read from the deployed Permit2. Permit2 is an external dependency and not code under
+  /// test.
   function _permit2DomainSeparator() internal view returns (bytes32 separator) {
     (bool ok, bytes memory data) = permit2.staticcall(abi.encodeWithSignature('DOMAIN_SEPARATOR()'));
     require(ok, 'permit2 domain');
     separator = abi.decode(data, (bytes32));
   }
 
-  /// @dev Permit2's signature-transfer nonce bitmap, read off the deployed contract
+  /// @dev Signature-transfer nonce bitmap of Permit2, read from the deployed contract
   function _permit2NonceBitmap(address account, uint256 word) internal view returns (uint256) {
     return ISignatureTransfer(permit2).nonceBitmap(account, word);
   }
 
-  /// @dev Calldata of an EIP-2612 `permit` of `token`, named `name`, signed by the owner
+  /// @dev Calldata of an EIP-2612 `permit` that the owner signs, for the token `token` that has
+  /// the name `name`
   function _erc2612PermitCall(
     string memory name,
     address token,
@@ -119,13 +122,14 @@ abstract contract V2TestBase is Test {
         deadline
       )
     );
-    // OpenZeppelin's ERC20Permit takes its domain name from the token and versions it '1'
+    // ERC20Permit of OpenZeppelin takes the domain name from the token and sets the version to '1'
     (uint8 v, bytes32 r, bytes32 s) =
       vm.sign(ownerKey, lTypedDataHash(lDomainSeparator(name, '1', token), structHash));
     return abi.encodeCall(IERC20Permit.permit, (owner, spender, value, deadline, v, r, s));
   }
 
-  /// @dev Builds a domain separator from parts, so a test never reuses the contract's own value
+  /// @dev Builds a domain separator from its parts, so a test never reuses the value of the
+  /// contract
   function lDomainSeparator(string memory name, string memory version, address verifyingContract)
     internal
     view
@@ -161,7 +165,8 @@ abstract contract V2TestBase is Test {
   // Array builders
   // ---------------------------------------------------------------------------------------------
 
-  /// @dev The nonce namespace of a plain account, transcribed from {UnorderedNonce}
+  /// @dev The nonce namespace of an account, which is the address as a 32-byte word. Transcribed
+  /// from {UnorderedNonce}.
   function lNonceKey(address signer) internal pure returns (bytes32) {
     return bytes32(uint256(uint160(signer)));
   }

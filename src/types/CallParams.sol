@@ -10,10 +10,12 @@ import {ICommon} from 'ks-common-sc/src/interfaces/ICommon.sol';
 import {EfficientHashLib} from 'solady/utils/EfficientHashLib.sol';
 
 /**
- * @notice A call the hub makes to a callee for an order
- * @dev The callee may read the order's owner from {ISettlementContext-msgSender}.
- * @param callee Contract called; must hold the whitelisted callee role when the call runs
- * @param ownerData Callee-specific payload the owner signs, passed to {IAHV2Callee-execute}
+ * @notice A call that the hub makes to a callee for an order
+ * @dev The callee may read the owner of the order from {ISettlementContext-msgSender}.
+ * @param callee Contract that the hub calls. The contract must hold the whitelisted callee role
+ * when the call runs.
+ * @param ownerData Payload for the callee that the owner signs. The hub passes the payload to
+ * {IAHV2Callee-execute}.
  */
 struct CallParams {
   address callee;
@@ -33,7 +35,7 @@ library CallParamsLib {
     return keccak256(abi.encode(CALL_PARAMS_TYPEHASH, self.callee, self.ownerData.hashCalldata()));
   }
 
-  /// @dev EIP-712 hash of the array: its member hashes, concatenated and hashed
+  /// @dev EIP-712 hash of the array. The result is the hash of the concatenated member hashes.
   function hash(CallParams[] calldata calls) internal pure returns (bytes32) {
     bytes32[] memory callHashes = calls.length.malloc();
     for (uint256 i = 0; i < calls.length; i++) {
@@ -43,7 +45,7 @@ library CallParamsLib {
     return callHashes.hash();
   }
 
-  /// @dev Calls `execute` on the callee with `value`, the call's `ownerData` and `solverData`
+  /// @dev Calls `execute` on the callee with `value`, `ownerData` of the call and `solverData`
   function execute(CallParams calldata self, uint256 value, bytes calldata solverData)
     internal
     returns (bytes memory)
@@ -51,8 +53,8 @@ library CallParamsLib {
     return IAHV2Callee(self.callee).execute{value: value}(self.ownerData, solverData);
   }
 
-  /// @dev A native transfer, in order, to the callee of each call to which `values` gives native
-  /// value. Reverts unless there is one value for each call.
+  /// @dev Native transfers to the callees of the calls with a non-zero native value in `values`,
+  /// in call order. Reverts unless there is one value for each call.
   function toNativeTransfers(CallParams[] calldata calls, uint256[] calldata values)
     internal
     pure

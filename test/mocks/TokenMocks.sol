@@ -8,10 +8,10 @@ import {ERC721} from 'openzeppelin-contracts/contracts/token/ERC721/ERC721.sol';
 import {ECDSA} from 'openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol';
 
 /**
- * @notice The suite's ERC20, carrying EIP-2612 so `forwardCalls` has a real permit to relay
- * @dev The width is a constructor argument because the rails are indifferent to it while two of
- * the cases are not: the rescue case moves two tokens of different widths, and a 6-decimal amount
- * reads differently from an 18-decimal one in an event payload.
+ * @notice The ERC20 of the suite, with EIP-2612, so `forwardCalls` has a real permit to relay
+ * @dev The number of decimals is a constructor argument. The settlement paths do not depend on it,
+ * but two cases do. The rescue case moves two tokens that have different decimals. A 6-decimal
+ * amount and an 18-decimal amount show different values in an event payload.
  */
 contract ERC20Mock is ERC20, ERC20Permit {
   uint8 private immutable DECIMALS;
@@ -38,7 +38,7 @@ contract ERC721Mock is ERC721('Mock NFT', 'MNFT') {
   }
 }
 
-/// @notice Smart-account owner, so the ERC-1271 branch of `SignatureChecker` is exercised.
+/// @notice Smart-account owner, which exercises the ERC-1271 branch of `SignatureChecker`
 contract ERC1271WalletMock is IERC1271 {
   address public immutable SIGNER;
   bool public returnWrongMagic;
@@ -59,7 +59,7 @@ contract ERC1271WalletMock is IERC1271 {
   }
 }
 
-/// @notice ERC721 receiver that reenters the hub from `onERC721Received`.
+/// @notice ERC721 receiver that reenters the hub from `onERC721Received`
 contract ReentrantReceiverMock {
   address public immutable HUB;
   bytes public reentryCalldata;

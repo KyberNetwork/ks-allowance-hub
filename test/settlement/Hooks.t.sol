@@ -19,13 +19,13 @@ import {HookParams} from 'src/types/HookParams.sol';
 /**
  * @title HooksTest
  * @notice `HOOK-01..10` — the hooks around the settlement
- * @dev The hooks bracket the order's calls on both entry points.
+ * @dev The hooks run before and after the calls of the order on the delegated and Permit2 paths.
  */
 contract HooksTest is SettlementBase {
-  /// @dev Permit2 does not expose this in the vendored interface, so it is written out here
+  /// @dev The vendored Permit2 interface does not expose this selector, so the test writes it out
   bytes4 internal constant PERMIT2_INVALID_SIGNER = bytes4(keccak256('InvalidSigner()'));
 
-  /// @dev Written out rather than imported: a role read from the hub would agree with a wrong one
+  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
   bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
 
   // -------------------------------------------------------------------------------------------
@@ -33,13 +33,13 @@ contract HooksTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * HOOK-01 — the hooks bracket the whole order on the delegated entry point, each reading its
-   * own entry
-   * @dev The spy reads the callee's balance inside each hook, which is what orders the hooks
-   * against the transfer and the callee call: `beforeSettlement` must see the pre-pull balance
-   * and `afterSettlement` the balance after both the pull and the callee call. Each hook reads
-   * the data of its own entry, receives the hash of the order and returns a result that reaches
-   * its own `afterSettlement`. The hooks hold no callee role.
+   * HOOK-01 — the hooks run around the whole order on the delegated path, and each hook
+   * reads its own entry
+   * @dev The spy reads the balance of the callee inside each hook. This read orders the hooks
+   * against the transfer and the callee call. `beforeSettlement` must see the balance from before
+   * the pull. `afterSettlement` must see the balance after both the pull and the callee call.
+   * @dev Each hook reads the data of its own entry, receives the hash of the order, and returns a
+   * result that reaches its own `afterSettlement`. The hooks hold no callee role.
    */
   function test_HOOK_01_hooksRunAroundTheSettlementOnTheDelegatedEntryPoint() public {
     hook.setBeforeResult(hex'aaaa');
@@ -50,9 +50,9 @@ contract HooksTest is SettlementBase {
     uint256 payout = 1 ether;
     uint256 calleeBefore = _calleeBalance();
 
-    // the callee pays part of it away while it runs, so the balance changes during the callee
-    // call. Without this the after hook would read the same value whether it ran before or after
-    // the callee, and the ordering assertion below would be vacuous.
+    // the callee pays part of the tokens away during the callee call, so the balance changes in
+    // that call. Without this payout, the after hook reads the same value whether it runs before
+    // or after the callee call, and the ordering assertion below proves nothing.
     callee.setPayout(token18, recipient, payout);
 
     AHV2Order memory order = _openAhv2Order(
@@ -70,7 +70,7 @@ contract HooksTest is SettlementBase {
     assertEq(hook.sequence(0), 'before');
     assertEq(hook.sequence(1), 'after');
 
-    // ordering, established by what each hook could see rather than by call order alone
+    // the ordering follows from what each hook sees, and not only from the call order
     assertEq(hook.balanceAtBefore(), calleeBefore, 'beforeSettlement ran before the pull');
     assertEq(
       hook.balanceAtAfter(),
@@ -78,11 +78,11 @@ contract HooksTest is SettlementBase {
       'afterSettlement ran after the callee call, not merely after the pull'
     );
 
-    // each hook's afterSettlement received the result its own beforeSettlement returned
+    // the afterSettlement of each hook receives the result that its own beforeSettlement returns
     assertEq(hook.receivedBeforeResult(), hex'aaaa', 'hook 1 before result');
     assertEq(hook2.receivedBeforeResult(), hex'bbbb', 'hook 2 before result');
 
-    // each hook read its own entry, by the index it was given
+    // each hook reads its own entry, by the index that it receives
     assertEq(hook.beforeData(), hex'11', 'hook 1 read its own data before');
     assertEq(hook.afterData(), hex'11', 'hook 1 read its own data after');
     assertEq(hook2.beforeData(), hex'22', 'hook 2 read its own data before');
@@ -100,12 +100,14 @@ contract HooksTest is SettlementBase {
   }
 
   /**
-   * HOOK-02 — the hooks bracket the Permit2 entry point, the after hook following the calls
-   * @dev The ERC20s move inside Permit2 rather than through the hub's own transfer, and
-   * `beforeSettlement` is called before that permit. Both ends are established by what the hook
-   * could see rather than by call order. The two calls each pay the same amount away, so the
-   * after hook's reading distinguishes "after both calls" from "after the first call": a hook that
-   * ran between them would read one payout higher.
+   * HOOK-02 — the hooks run around the order on the Permit2 path, and the after hook runs
+   * after the calls
+   * @dev The ERC20s move inside Permit2, and not through the own transfer of the hub. The hub calls
+   * `beforeSettlement` before that permit. The test shows both facts with what the hook sees, and
+   * not with the call order.
+   * @dev Each of the two calls pays the same amount away. The balance that the after hook reads
+   * therefore tells whether the hook ran after both calls or after the first call only. A hook that
+   * ran between the calls would read one payout higher.
    */
   function test_HOOK_02_hooksRunAroundThePermit2EntryPoint() public {
     hook.observe(token18, address(callee));
@@ -149,10 +151,10 @@ contract HooksTest is SettlementBase {
   }
 
   /**
-   * HOOK-03 — a reverting hook reverts the order
-   * @dev A reverting before hook leaves nothing moved. A reverting after hook reverts the callee
-   * calls and the transfer that preceded them, and the before call that preceded it. The last
-   * step is the control: with both hooks accepting, the same order settles.
+   * HOOK-03 — a hook that reverts makes the whole order revert
+   * @dev A before hook that reverts moves no asset. An after hook that reverts also reverts the
+   * callee calls, the transfer before them, and the before call.
+   * @dev The last step is the control. When both hooks accept, the same order settles.
    */
   function test_HOOK_03_aRevertingHookRevertsTheOrder() public {
     AHV2Order memory order = _openAhv2Order(
@@ -204,9 +206,10 @@ contract HooksTest is SettlementBase {
 
   /**
    * HOOK-05 — the flags of the order select which of the two calls each hook receives
-   * @dev Four hooks: before only, after only, both and neither. The hook selected for
-   * `afterSettlement` alone receives an empty result although it is configured to return one, and
-   * the hook selected for both receives what its own before call returned.
+   * @dev The order has four hooks: before only, after only, both and neither.
+   * @dev The hook that the flags select for `afterSettlement` alone receives an empty result,
+   * although the mock returns a before result. The hook that the flags select for both calls
+   * receives the result that its own before call returned.
    */
   function test_HOOK_05_flagsSelectTheCalls() public {
     HookMock beforeOnly = new HookMock();
@@ -245,9 +248,9 @@ contract HooksTest is SettlementBase {
 
   /**
    * HOOK-06 — only bits 0 and 64 of the flags select the calls of the one hook
-   * @dev The high byte is cleared so that no Permit2 transfer is requested. The counts equal bit 0
-   * and bit 64 of the drawn flags, and the after call receives the before result exactly when the
-   * before call ran.
+   * @dev The test clears the high byte, so the order requests no Permit2 transfer.
+   * @dev The call counts equal bit 0 and bit 64 of the drawn flags. The after call receives the
+   * before result exactly when the before call ran.
    */
   function testFuzz_HOOK_06_flagsSelectTheCalls(uint256 flags) public {
     flags &= type(uint248).max;
@@ -273,9 +276,9 @@ contract HooksTest is SettlementBase {
 
   /**
    * HOOK-07 — a hook receives the order, its hash, the solution and the index of its entry
-   * @dev Two hooks, so the indices are 0 and 1. The expected calldata is assembled from the hook
-   * interface and the order hash from the bound schema, and each hook's after call carries the
-   * result its own before call returned.
+   * @dev The order has two hooks, so the indices are 0 and 1. The test assembles the expected
+   * calldata from the hook interface, and the order hash from the bound schema.
+   * @dev The after call of each hook carries the result that its own before call returned.
    */
   function test_HOOK_07_hooksReceiveTheOrderTheSolutionAndTheirIndex() public {
     hook.setBeforeResult(hex'a0');
@@ -316,7 +319,7 @@ contract HooksTest is SettlementBase {
   }
 
   /**
-   * HOOK-08 — the hooks run while `msgSender` returns the owner and `solver` the submitter
+   * HOOK-08 — the hooks run while `msgSender` returns the owner and `solver` returns the submitter
    * @dev A relayer submits, so the owner is not the caller of the hub.
    */
   function test_HOOK_08_hooksRunWhileMsgSenderIsTheOwner() public {
@@ -340,10 +343,11 @@ contract HooksTest is SettlementBase {
   }
 
   /**
-   * HOOK-09 — both signatures bind the hooks
-   * @dev On the Permit2 entry point the flags of the order changed after signing give Permit2's
-   * refusal, and on the delegated entry point the data of an entry changed after signing gives the
-   * authenticator's. Each step is preceded by its control: the order as signed settles.
+   * HOOK-09 — both signatures cover the hooks
+   * @dev On the Permit2 path, a change of the flags of the order after signing gives the
+   * refusal of Permit2. On the delegated path, a change of the data of an entry after
+   * signing gives the refusal of the authenticator.
+   * @dev Each step has a control before it. In the control, the order as signed settles.
    */
   function test_HOOK_09_signaturesBindTheHooks() public {
     _delegateSignerThroughHub(signer);
@@ -351,7 +355,7 @@ contract HooksTest is SettlementBase {
     ERC20Allowance[] memory erc20s = _allowances(_tokenAllowance(AMOUNT));
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
 
-    // Permit2 entry point, flags
+    // Permit2 path, flags
     AHV2Order memory signedPermit =
       _openAhv2Order(permit2, erc20s, _hooks(_hook(hook)), _noCalls(), 100, expiration);
 
@@ -373,7 +377,7 @@ contract HooksTest is SettlementBase {
     vm.expectRevert(PERMIT2_INVALID_SIGNER);
     hub.settleOrder(changedFlags, signature, changedFlagsRoute, '');
 
-    // delegated entry point, data
+    // delegated path, data
     AHV2Order memory signedAuthenticated = _openAhv2Order(
       address(authenticator), erc20s, _hooks(_hook(hook, hex'11')), _noCalls(), 102, expiration
     );
@@ -399,9 +403,10 @@ contract HooksTest is SettlementBase {
 
   /**
    * HOOK-10 — the after hook observes the effects of the calls
-   * @dev The call goes to the callee that holds the tokens and pays part of them away. The after
-   * hook's balance reading includes that payout, so `afterSettlement` ran after the call, and the
-   * hook's own sequence shows the before call first and the after call last.
+   * @dev The call goes to the callee that holds the tokens, and the callee pays part of them away.
+   * The balance that the after hook reads includes that payout, so `afterSettlement` ran after the
+   * call.
+   * @dev The sequence of the hook shows the before call first and the after call last.
    */
   function test_HOOK_10_theAfterHookSeesTheCalls() public {
     hook.observe(token18, address(callee));
@@ -439,12 +444,12 @@ contract HooksTest is SettlementBase {
   // Helpers
   // -------------------------------------------------------------------------------------------
 
-  /// @dev An owner-submitted order with `hooks` and nothing else
+  /// @dev Settles an order that the owner submits, with `hooks` and nothing else
   function _settleWithHooks(HookParams[] memory hooks) private {
     _settleWithHooks(hooks, _allHookFlags(hooks.length));
   }
 
-  /// @dev As above, with the order flags `flags`
+  /// @dev As above, with `flags` as the flags of the order
   function _settleWithHooks(HookParams[] memory hooks, uint256 flags) private {
     AHV2Order memory order =
       _openAhv2Order(new ERC20Allowance[](0), hooks, _noCalls(), 0, vm.getBlockTimestamp());

@@ -5,23 +5,25 @@ import {CalldataHashLib} from '../libraries/CalldataHashLib.sol';
 
 /**
  * @notice The target of each transfer, the amount of each ERC20 transfer, and the native value and
- * data of each call a solver chose for an {AHV2Order}
- * @dev The order's `solutionApprover` approves the solution instead of the owner signing it, so
- * the solution may be chosen after the order is signed. `erc20Targets[i]` receives
- * `erc20Amounts[i]` of `order.erc20Allowances[i]`, and `erc721Targets[i]` receives
- * `order.erc721Approvals[i]`. `erc20Targets`, `erc20Amounts` and `erc721Targets` must each have
- * one entry per transfer. `callValues` and `solverData` have one entry per call. No approval is
- * required when the order's `solutionApprover` is the zero address.
+ * data of each call that a solver chose for an {AHV2Order}
+ * @dev The `solutionApprover` of the order approves the solution. The owner does not sign the
+ * solution. Therefore a solver may choose the solution after the owner signs the order.
+ * @dev `erc20Targets[i]` receives `erc20Amounts[i]` of `order.erc20Allowances[i]`.
+ * `erc721Targets[i]` receives `order.erc721Approvals[i]`. `erc20Targets`, `erc20Amounts` and
+ * `erc721Targets` must each have one entry for each transfer. `callValues` and `solverData` must
+ * have one entry for each call.
+ * @dev The order requires no approval when its `solutionApprover` is the zero address.
  * @param erc20Targets Target of each ERC20 transfer, in order
- * @param erc20Amounts Amount of each ERC20 transfer, in order; each is at most its allowance
+ * @param erc20Amounts Amount of each ERC20 transfer, in order. Each amount is at most its
+ * allowance.
  * @param erc721Targets Target of each ERC721 transfer, in order
- * @param callValues Native value sent with each of the order's calls, in order, paid from the
- * native value sent with the order
- * @param solverData Data the solver passes with each of the order's calls, as the `solverData`
- * argument of {IAHV2Callee-execute}, with one entry per call. The owner does not sign it. The
- * solution approval covers it when an approval is required.
- * @param nonce Nonce of the solution approval. The hub spends it in the `solutionApprover`'s
- * namespace when it checks the approval, and ignores it otherwise.
+ * @param callValues Native value sent with each call of the order, in order. The value comes from
+ * the native value sent with the order.
+ * @param solverData Data that the solver supplies for each call of the order. The hub passes each
+ * entry as the `solverData` argument of {IAHV2Callee-execute}. The owner does not sign the data.
+ * The solution approval covers the data when the order requires an approval.
+ * @param nonce Nonce of the solution approval. The hub spends the nonce in the namespace of the
+ * `solutionApprover` when the hub checks the approval. Otherwise the hub ignores the nonce.
  * @param expiration Last timestamp at which the solution may settle
  */
 struct AHV2Solution {

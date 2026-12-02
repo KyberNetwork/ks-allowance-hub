@@ -25,17 +25,18 @@ import {NativeTransfer} from 'src/types/NativeTransfer.sol';
 
 /**
  * @title NestingTest
- * @notice `NEST-01..05` — an order settling inside another
- * @dev The transient message sender identifies the order owner to a callee, and an order may settle
- * inside a call of another. The role constant is written out rather than imported: a role read from
- * the hub would agree with a wrong one.
+ * @notice `NEST-01..05` — an order that settles inside another order
+ * @dev The transient message sender identifies the owner of the order to a callee. An order may
+ * settle inside a call of another order.
+ * @dev The test writes the role constant out and does not import it. A role that the test reads
+ * from the hub would match a wrong role.
  */
 contract NestingTest is SettlementBase {
-  /// @dev Written out rather than imported: a role read from the hub would agree with a wrong one
+  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
   bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
 
-  /// @dev The native balance the hub holds before a call, so a nested order has native value to
-  /// overspend
+  /// @dev Native balance that the hub holds before a call, so that a nested order has native value
+  /// to overspend
   uint256 internal constant PREFUND = 1 ether;
 
   uint256 internal constant VALUE = 1 ether;
@@ -59,12 +60,14 @@ contract NestingTest is SettlementBase {
   // -----------------------------------------------------------------------------------------
 
   /**
-   * NEST-01 — orders nested inside calls settle, and each level sees its owner
-   * @dev Level 0 is `owner`'s order, submitted by `owner` on the delegated entry point or by
-   * `relayer` on the Permit2 entry point. Level `k` below the innermost calls `evils[k]`, which
-   * settles level `k + 1` as an order it owns. The innermost level calls `callee`. Each `evils[k]`
-   * reads {msgSender} before and after its nested order, and level 0 calls `callee2` last, so a
-   * level that did not restore its predecessor's sender is detected at the next read.
+   * NEST-01 — orders that nest inside calls settle, and each level sees its owner
+   * @dev Level 0 is the order of `owner`. `owner` submits it on the delegated path, and
+   * `relayer` submits it on the Permit2 path.
+   * @dev Each level `k` except the innermost calls `evils[k]`, which settles level `k + 1` as an
+   * order that `evils[k]` owns. The innermost level calls `callee`.
+   * @dev Each `evils[k]` reads {msgSender} before and after its nested order. Level 0 calls
+   * `callee2` last, so the next read detects a level that did not restore the sender of the level
+   * above it.
    */
   function testFuzz_NEST_01_nestedOrdersRestoreEachOwner(NestingParams memory p) public {
     uint256 depth = bound(p.depth, 1, 6);
@@ -122,9 +125,10 @@ contract NestingTest is SettlementBase {
 
   /**
    * NEST-02 — the ERC721 receiver hook of an order may settle an order
-   * @dev The NFT target of the outer order is a receiver whose hook settles an order it owns and
-   * that calls `callee` once. The hub emits `SettleOrder` for an order before it moves any asset
-   * of it, so the outer order's log precedes the log of the order settled by the hook.
+   * @dev The NFT target of the outer order is a receiver. The hook of the receiver settles an order
+   * that the receiver owns, and that order calls `callee` once.
+   * @dev The hub emits `SettleOrder` for an order before it moves any asset of that order, so the
+   * log of the outer order comes before the log of the order that the hook settles.
    */
   function test_NEST_02_receiverHookSettlesAnOrderInsideAnOrder() public {
     ReentrantReceiverMock receiver = new ReentrantReceiverMock(address(hub));
@@ -158,7 +162,7 @@ contract NestingTest is SettlementBase {
     assertEq(callee.seenMsgSender(), address(receiver), 'under the nested owner');
     assertEq(callee.seenSolver(), address(receiver), 'submitted by the nested owner');
 
-    // The outer order announces itself before it moves the NFT, and the hook runs during the move
+    // The outer order emits its event before it moves the NFT, and the hook runs during the move
     Vm.Log[] memory logs = _settleOrderLogs();
     assertEq(logs.length, 2, 'one SettleOrder per order');
     assertEq(logs[0].topics.length, 4, 'caller, owner and the order hash are indexed');
@@ -174,20 +178,20 @@ contract NestingTest is SettlementBase {
   }
 
   /**
-   * NEST-03 — an order settles inside another on both entry points, as outer and as nested order
-   * @dev The outer order's single call is `evil`, which settles the nested order. On the
-   * delegated entry point the outer order is owned and submitted by `evilOuter`. On the Permit2
-   * entry point it is owned by `owner`, signed open to any submitter and submitted by `evilOuter`.
-   * With `wrapped`, an order of `owner` calls `evilOuter`, which submits the outer order from inside
-   * it.
-   *
-   * The nested order calls `callee` once and is submitted by `evil`. On the delegated entry point it
-   * is owned by `evil`. On the Permit2 entry point it is owned by `nestedOwner` and signed by its
-   * own signer. No order moves a token, so Permit2 verifies the signature and spends the nonce of an
-   * empty batch. The owner of the outer order and the owner of the nested order differ in every
+   * NEST-03 — an order settles inside another on the delegated and Permit2 paths, as outer and as
+   * nested order
+   * @dev The single call of the outer order is `evil`, which settles the nested order. On the
+   * delegated path, `evilOuter` owns and submits the outer order. On the Permit2 path, `owner` owns
+   * the outer order, signs it open to any submitter, and `evilOuter` submits it.
+   * @dev With `wrapped`, an order of `owner` calls `evilOuter`, and `evilOuter` submits the outer
+   * order from inside that call.
+   * @dev The nested order calls `callee` once, and `evil` submits it. On the delegated path,
+   * `evil` owns it. On the Permit2 path, `nestedOwner` owns it and its own signer signs it.
+   * @dev No order moves a token, so Permit2 verifies the signature and spends the nonce of an empty
+   * batch. The owner of the outer order and the owner of the nested order differ in every
    * combination.
-   * @param p The entry point of the outer order, the entry point of the nested order, and whether
-   * the outer order is wrapped
+   * @param p The path of the outer order, the path of the nested order, and whether the outer order
+   * is wrapped
    */
   function testFuzz_NEST_03_anOrderSettlesInsideAnotherOnEveryEntryPoint(NestedEntryParams memory p)
     public
@@ -252,8 +256,8 @@ contract NestingTest is SettlementBase {
 
   /**
    * NEST-04 — a callee's `revokeNonce` inside an order spends the nonce in the callee's namespace
-   * @dev A callee may call `revokeNonce` inside an order. The nonce is spent in the callee's
-   * namespace, not the owner's.
+   * @dev A callee may call `revokeNonce` inside an order. The call spends the nonce in the
+   * namespace of the callee, and not in the namespace of the owner.
    */
   function test_NEST_04_revokeNonceIsReachableFromInsideAnOrder() public {
     ReentrantCalleeMock evil = _newReentrantCallee();
@@ -278,8 +282,9 @@ contract NestingTest is SettlementBase {
 
   /**
    * NEST-05 — a nested order cannot spend the outer order's value
-   * @dev With the hub holding a native balance, the outer order may spend its own value after
-   * a nested order returned, but a nested order sent no value cannot spend the outer order's.
+   * @dev The hub holds a native balance. The outer order may spend its own value after a nested
+   * order returns. A nested order that receives no value cannot spend the value of the outer
+   * order.
    */
   function test_NEST_05_nestedOrderCannotSpendTheOuterValue() public {
     ReentrantCalleeMock evil = _newReentrantCallee();
@@ -302,7 +307,7 @@ contract NestingTest is SettlementBase {
     assertEq(address(callee).balance - calleeBalanceBefore, VALUE, 'and the value landed');
     assertEq(address(hub).balance, PREFUND, "the hub's native balance is intact");
 
-    // (b) the nested order tries to spend the value the outer order was sent
+    // (b) the nested order tries to spend the value that the owner sent with the outer order
     evil.setReentry(
       _settleCall(_ownedOrder(address(evil)), _calls(_calleeCall(hex'02')), _values(VALUE))
     );
@@ -323,7 +328,7 @@ contract NestingTest is SettlementBase {
   // Helpers
   // -------------------------------------------------------------------------------------------
 
-  /// @dev A callee that may be called by the hub and calls back into it
+  /// @dev Callee that has the callee role and calls back into the hub
   function _newReentrantCallee() internal returns (ReentrantCalleeMock evil) {
     evil = new ReentrantCalleeMock(address(hub));
     vm.prank(admin);
@@ -335,7 +340,8 @@ contract NestingTest is SettlementBase {
     return CallParams({callee: target, ownerData: hex''});
   }
 
-  /// @dev The call by the owner that settles `order` after its calls are set to `calls`
+  /// @dev Calldata with which the owner settles `order`, after the function sets its calls to
+  /// `calls`
   function _settleCall(AHV2Order memory order, CallParams[] memory calls)
     internal
     view
@@ -344,7 +350,7 @@ contract NestingTest is SettlementBase {
     return _settleCall(order, calls, new uint256[](calls.length));
   }
 
-  /// @dev As above, with the solution's `callValues` set to `callValues`
+  /// @dev As above, with `callValues` as the `callValues` of the solution
   function _settleCall(
     AHV2Order memory order,
     CallParams[] memory calls,
@@ -357,9 +363,9 @@ contract NestingTest is SettlementBase {
   }
 
   /**
-   * @dev The call of an order owned by `orderOwner` with its order hash, whose calls are
-   * `calls`. The call is made by the owner, or carries the open witness signature of `signerKey`
-   * for the Permit2 entry point, where the order moves no token and spends `nonce`.
+   * @dev Calldata that settles an order of `orderOwner` with the calls `calls`, and the order hash.
+   * @dev Without Permit2, the owner makes the call. With Permit2, the calldata has the open witness
+   * signature of `signerKey`. In that case the order moves no token and spends `nonce`.
    */
   function _orderCall(
     bool viaPermit2,
@@ -388,8 +394,8 @@ contract NestingTest is SettlementBase {
 
   /**
    * @dev Builds the nested orders of {testFuzz_NEST_01_nestedOrdersRestoreEachOwner} and arms each
-   * of `evils` to settle the next level, returning level 0 and the order hash of every
-   * level. Level 0 is authorized through Permit2 when `topViaPermit2` is set.
+   * of `evils` to settle the next level. Returns level 0 and the order hash of every level.
+   * @dev Level 0 uses Permit2 as its authenticator when `topViaPermit2` is true.
    */
   function _buildChain(ReentrantCalleeMock[] memory evils, bool topViaPermit2)
     internal
@@ -398,12 +404,12 @@ contract NestingTest is SettlementBase {
     uint256 depth = evils.length;
     hashes = new bytes32[](depth + 1);
 
-    // The innermost level is owned by the last callee and calls `callee`
+    // The last callee owns the innermost level, and that level calls `callee`
     AHV2Order memory inner = _ownedOrder(address(evils[depth - 1]));
     bytes memory reentry = _settleCall(inner, _calls(_calleeCall(hex'01')));
     hashes[depth] = SchemaHash.ahv2Order(inner);
 
-    // Level `level` is owned by the callee above it and calls the callee at its own index
+    // The callee above level `level` owns it, and the level calls the callee at its own index
     for (uint256 level = depth - 1; level >= 1; level--) {
       evils[level].setReentry(reentry);
       AHV2Order memory order = _ownedOrder(address(evils[level - 1]));
@@ -422,7 +428,7 @@ contract NestingTest is SettlementBase {
     hashes[0] = SchemaHash.ahv2Order(top);
   }
 
-  /// @dev Every `SettleOrder` the hub emitted, in emission order
+  /// @dev Every `SettleOrder` event that the hub emitted, in the order of emission
   function _settleOrderLogs() internal view returns (Vm.Log[] memory logs) {
     Vm.Log[] memory entries = vm.getRecordedLogs();
 
@@ -448,8 +454,8 @@ contract NestingTest is SettlementBase {
   }
 
   /**
-   * @dev Asserts a `SettleOrder` of an order that moves nothing, owned by `orderOwner` and
-   * submitted by `submitter`
+   * @dev Asserts a `SettleOrder` event of an order that moves nothing. `orderOwner` owns the order
+   * and `submitter` submits it
    */
   function _assertEmptySettlement(
     Vm.Log memory entry,

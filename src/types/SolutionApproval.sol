@@ -6,10 +6,11 @@ import {AHV2Solution} from './AHV2Solution.sol';
 
 /**
  * @notice A solution approver's approval of one {AHV2Solution} for one {AHV2Order}
- * @dev The approval is spent with `solution.nonce` in the approver's namespace, so each approval
- * settles at most once. The approver revokes an unused approval with {UnorderedNonce-revokeNonce}.
- * @param order The order the solution settles
- * @param solution The approved solution
+ * @dev The hub spends `solution.nonce` in the namespace of the approver. Therefore each approval
+ * settles at most once. The approver may revoke an unused approval with
+ * {UnorderedNonce-revokeNonce}.
+ * @param order Order that the solution settles
+ * @param solution Solution that the approver approves
  */
 struct SolutionApproval {
   AHV2Order order;
@@ -32,7 +33,7 @@ library SolutionApprovalLib {
     'HookParams(address hook,bytes data)'
   );
 
-  /// @dev EIP-712 hash of the approval, taking the order by its struct hash
+  /// @dev EIP-712 hash of the approval. The function takes the struct hash of the order.
   function hash(bytes32 orderHash, AHV2Solution calldata solution) internal pure returns (bytes32) {
     return keccak256(abi.encode(SOLUTION_APPROVAL_TYPEHASH, orderHash, solution.hash()));
   }

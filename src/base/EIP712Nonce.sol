@@ -9,10 +9,10 @@ import {
 } from 'openzeppelin-contracts/contracts/utils/cryptography/SignatureChecker.sol';
 
 /// @title EIP712Nonce
-/// @notice Verifies EIP-712 signatures that each spend an unordered nonce of their signer
+/// @notice Verifies EIP-712 signatures that each spend an unordered nonce of the signer
 abstract contract EIP712Nonce is UnorderedNonce, EIP712 {
-  /// @dev Spends `nonce` in the namespace of `signer` and returns whether `signature` by `signer`
-  /// is valid for the EIP-712 digest of `structHash`
+  /// @dev Spends `nonce` in the namespace of `signer`. Returns whether `signature` is a valid
+  /// signature of `signer` for the EIP-712 digest of `structHash`.
   function _verifySignature(
     address signer,
     uint256 nonce,

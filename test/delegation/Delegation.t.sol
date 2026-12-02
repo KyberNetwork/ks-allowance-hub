@@ -13,13 +13,13 @@ import {IUnorderedNonce} from 'src/interfaces/base/IUnorderedNonce.sol';
 import {AHV2Order} from 'src/types/AHV2Order.sol';
 import {AHV2Solution} from 'src/types/AHV2Solution.sol';
 
-/// @notice Authenticator that can be switched to reverting, to show a withdrawal never calls it
+/// @notice Authenticator that a test can switch to revert, to show that a withdrawal never calls it
 contract RevertingAuthenticator is IAHV2Authenticator {
   error Nope();
 
   bool public reverting;
 
-  /// @dev Counts the calls that got through, so a step can be shown never to have made one
+  /// @dev Counts the calls that succeeded, so a test can show that a step made no call
   uint256 public initCount;
 
   function setReverting(bool value) external {
@@ -52,24 +52,24 @@ contract RevertingAuthenticator is IAHV2Authenticator {
   }
 }
 
-/// @notice `DEL-*` and `NONCE-*` — nominating and withdrawing an authenticator, and the hub's
-/// unordered nonce bitmap.
+/// @notice `DEL-*` and `NONCE-*` — delegation and withdrawal of an authenticator, and the
+/// unordered nonce bitmap of the hub.
 contract DelegationTest is SignerAuthenticatorBase {
-  /// @dev One struct per entry-point domain, per the frozen plan's fuzz contract
+  /// @dev One struct for each entry-point domain, as the fuzz contract of the frozen plan requires
   struct DelegationFuzz {
     uint256 nonce;
     uint256 deadlineOffset;
   }
 
   // -------------------------------------------------------------------------------------------
-  // DEL — delegating an authenticator
+  // DEL — delegation of an authenticator
   // -------------------------------------------------------------------------------------------
 
   /**
-   * DEL-01 — the owner delegates for themselves: no nonce is spent and the authenticator is
-   * trusted
-   * @dev The authenticator's `UpdateSigner` precedes the hub's `UpdateDelegation`, since the
-   * hub emits after the authenticator returns.
+   * DEL-01 — the owner delegates for the owner: no nonce is spent and the hub accepts the
+   * authenticator
+   * @dev The `UpdateSigner` event of the authenticator comes before the `UpdateDelegation` event of
+   * the hub, because the hub emits its event after the authenticator returns.
    */
   function test_DEL_01_selfDelegationSpendsNoNonce() public {
     uint256 word = 0;
@@ -94,7 +94,7 @@ contract DelegationTest is SignerAuthenticatorBase {
     assertEq(hub.nonces(lNonceKey(owner), word), 0, 'no hub nonce consumed');
   }
 
-  /// DEL-02 — a third party may submit the delegation when it carries the owner's signature
+  /// DEL-02 — a third party can submit the delegation when it has the signature of the owner
   function test_DEL_02_relayedDelegationConsumesNonce() public {
     uint256 nonce = 5;
     uint256 deadline = vm.getBlockTimestamp() + 1 days;
@@ -137,7 +137,7 @@ contract DelegationTest is SignerAuthenticatorBase {
     );
   }
 
-  /// DEL-04 — an ERC-1271 owner's signature delegates, and a wrong magic value reverts
+  /// DEL-04 — the signature of an ERC-1271 owner delegates, and a wrong magic value reverts
   function test_DEL_04_erc1271Owner() public {
     (address walletSigner, uint256 walletSignerKey) = makeAddrAndKey('wallet signer');
     ERC1271WalletMock wallet = new ERC1271WalletMock(walletSigner);
@@ -159,7 +159,7 @@ contract DelegationTest is SignerAuthenticatorBase {
     );
     assertTrue(hub.authDelegated(address(wallet), address(authenticator)));
 
-    // and a wallet that returns the wrong magic value is rejected
+    // The hub rejects a wallet that returns the wrong magic value
     wallet.setReturnWrongMagic(true);
     bytes memory sig2 = _signAuthDelegation(
       walletSignerKey,
@@ -193,9 +193,10 @@ contract DelegationTest is SignerAuthenticatorBase {
   }
 
   /**
-   * DEL-06 — withdrawing stops the hub accepting that authenticator, while the signer stays approved
-   * @dev The owner needs no signature, exactly as when delegating: being `msg.sender` is the
-   * authentication. `data` is ignored on this direction, so the signer it specifies is left alone.
+   * DEL-06 — a withdrawal stops the hub from accepting that authenticator, and the signer stays
+   * approved
+   * @dev The owner needs no signature, as for a delegation. `msg.sender` is the authentication. The
+   * hub ignores `data` on a withdrawal, so the signer that `data` specifies does not change.
    */
   function test_DEL_06_withdrawDelegation() public {
     _delegateSignerThroughHub(signer);
@@ -209,18 +210,19 @@ contract DelegationTest is SignerAuthenticatorBase {
     );
     assertFalse(hub.authDelegated(owner, address(authenticator)));
 
-    // the authenticator still holds the approval, which is why re-delegating re-arms it
+    // The authenticator keeps the approval. Therefore a new delegation makes the signer valid
+    // again.
     assertTrue(authenticator.approvedSigners(owner, signer));
   }
 
   /**
-   * DEL-08 — a withdrawal never reaches the authenticator, so one that reverts cannot trap the
-   * owner
-   * @dev Withdrawal must work unconditionally; an authenticator the owner could not
-   * withdraw would keep authenticating orders forever. Every step carries the same non-empty
-   * `data`, without which the authenticator is not reached at all: with an empty payload
-   * `initAuthentication` is skipped on both directions and the contrast would be between two calls
-   * that never happened.
+   * DEL-08 — a withdrawal never reaches the authenticator, so an authenticator that reverts cannot
+   * block the owner
+   * @dev A withdrawal must work in every case. If the owner could not withdraw an authenticator,
+   * the authenticator would authenticate orders forever.
+   * @dev Every step has the same non-empty `data`. Without it, the hub does not call the
+   * authenticator at all. With an empty payload, the hub skips `initAuthentication` on both
+   * directions, and the test compares two calls that never happened.
    */
   function test_DEL_08_withdrawalDoesNotCallTheAuthenticator() public {
     RevertingAuthenticator bad = new RevertingAuthenticator();
@@ -233,8 +235,8 @@ contract DelegationTest is SignerAuthenticatorBase {
 
     bad.setReverting(true);
 
-    // the control: the same payload on the delegate direction now fails at the authenticator, so
-    // the withdrawal below is evidence about the direction rather than about the payload
+    // The control. The same payload on the delegate direction now fails at the authenticator. The
+    // withdrawal below therefore shows an effect of the direction and not of the payload.
     vm.prank(owner);
     vm.expectRevert(RevertingAuthenticator.Nope.selector);
     hub.updateDelegation(owner, address(bad), true, hex'1234', 0, deadline, '');
@@ -245,19 +247,21 @@ contract DelegationTest is SignerAuthenticatorBase {
     assertEq(bad.initCount(), 1, 'and the withdrawal never called it');
   }
 
-  /// DEL-09 — a relayed withdrawal needs the owner's signature over the same direction
+  /// DEL-09 — a relayed withdrawal needs the signature of the owner over the same direction
   function test_DEL_09_relayedWithdrawal() public {
     _delegateSignerThroughHub(signer);
     uint256 deadline = vm.getBlockTimestamp() + 1 days;
 
-    // the direction is signed, so a delegation signature cannot be submitted as a withdrawal
+    // The signature covers the direction, so a delegation signature cannot be submitted as a
+    // withdrawal
     bytes memory delegateSig =
       _signAuthDelegation(ownerKey, owner, address(authenticator), true, '', 5, deadline);
     vm.prank(relayer);
     vm.expectRevert(IAuthDelegator.InvalidDelegationSignature.selector);
     hub.updateDelegation(owner, address(authenticator), false, '', 5, deadline, delegateSig);
 
-    // the same signature under its own direction is accepted, so the refusal is evidence
+    // The hub accepts the same signature on its own direction, so the refusal above is valid
+    // evidence
     vm.prank(relayer);
     hub.updateDelegation(owner, address(authenticator), true, '', 5, deadline, delegateSig);
     assertTrue(hub.authDelegated(owner, address(authenticator)), 'delegated on its own direction');
@@ -274,15 +278,16 @@ contract DelegationTest is SignerAuthenticatorBase {
   }
 
   // -------------------------------------------------------------------------------------------
-  // DEL-12 — only the hub reaches `initAuthentication`
+  // DEL-12 — only the hub can call `initAuthentication`
   // -------------------------------------------------------------------------------------------
 
   /**
-   * DEL-12 — `initAuthentication` answers the hub alone, and being the owner is not a way in
-   * @dev It takes no signature, no nonce and no deadline: it trusts its caller completely, so the
-   * caller check is the whole of its security. The owner step matters as much as the stranger's,
-   * because "the owner may do it anyway" is exactly the reasoning that would justify relaxing the
-   * modifier — and the owner already has a route, through {AuthDelegator-updateDelegation}.
+   * DEL-12 — `initAuthentication` accepts only the hub, and the owner has no special access
+   * @dev The function takes no signature, no nonce and no deadline. It accepts every call from its
+   * permitted caller, so the caller check is its only security.
+   * @dev The owner step is as important as the stranger step. The reasoning that the owner can call
+   * it anyway is the reasoning that justifies a weaker modifier. The owner already has a route
+   * through {AuthDelegator-updateDelegation}.
    */
   function test_DEL_12_initAuthenticationIsHubOnly() public {
     bytes memory payload = _encodeSigner(signer);
@@ -308,10 +313,12 @@ contract DelegationTest is SignerAuthenticatorBase {
 
   /**
    * DEL-13 — an empty payload skips the authenticator, even on the delegate direction
-   * @dev The authenticator is set to revert, so merely not reverting is already suggestive — but
-   * only suggestive: one that had been called and answered would satisfy that just as well. The
-   * expectation of zero calls with the exact calldata is the oracle, and the calldata is built from
-   * a signature string written out in this file rather than from the production interface.
+   * @dev The authenticator reverts. If the call does not revert, this suggests that the hub made no
+   * call. This evidence is weak, because an authenticator that the hub called and that answered
+   * gives the same result.
+   * @dev The oracle is the expectation of zero calls with the exact calldata.
+   * @dev The test builds the calldata from a signature string that this file writes out, and not
+   * from the production interface.
    */
   function test_DEL_13_emptyPayloadNeverCallsInitAuthentication() public {
     RevertingAuthenticator bad = new RevertingAuthenticator();
@@ -333,12 +340,13 @@ contract DelegationTest is SignerAuthenticatorBase {
   }
 
   /**
-   * DEL-14 — the guard reads the payload's length, not the direction alone
-   * @dev One byte apart from DEL-13, same direction, same authenticator. A single zero byte is
-   * enough to cross the guard, which isolates `data.length > 0` from any notion of the payload
-   * being meaningful. The first step also fixes the exact calldata the hub forwards, whose absence
-   * is what the zero-call expectations in DEL-13 and DEL-15 assert: a signature string
-   * that specified nothing would make those two pass vacuously, and would fail here.
+   * DEL-14 — the guard reads the length of the payload, and not the direction alone
+   * @dev This case differs from DEL-13 by one byte. The direction and the authenticator are the
+   * same. A single zero byte is enough to pass the guard. This isolates `data.length > 0` from the
+   * question of whether the payload has meaning.
+   * @dev The first step also fixes the exact calldata that the hub forwards. The zero-call
+   * expectations in DEL-13 and DEL-15 assert that this calldata is absent. A signature string that
+   * specified nothing would make those two expectations pass vacuously, and it would fail here.
    */
   function test_DEL_14_nonEmptyPayloadDoesCallInitAuthentication() public {
     RevertingAuthenticator bad = new RevertingAuthenticator();
@@ -348,15 +356,15 @@ contract DelegationTest is SignerAuthenticatorBase {
     bytes memory expectedCall =
       abi.encodeCall(IAHV2Authenticator.initAuthentication, (owner, payload));
 
-    // twice: once below while the authenticator still answers, and once on the refused attempt at
-    // the end, which reaches it just as far before being turned away
+    // Twice: once below while the authenticator still answers, and once on the refused attempt at
+    // the end. The refused attempt reaches the authenticator before the authenticator reverts.
     vm.expectCall(address(bad), expectedCall, 2);
 
     vm.prank(owner);
     hub.updateDelegation(owner, address(bad), true, payload, 0, deadline, '');
     assertEq(bad.initCount(), 1, 'one byte of payload is enough to reach the authenticator');
 
-    // and once it refuses, the refusal is the owner's problem: the delegation does not stand
+    // When the authenticator refuses, the delegation does not stand
     bad.setReverting(true);
 
     vm.prank(owner);
@@ -373,11 +381,12 @@ contract DelegationTest is SignerAuthenticatorBase {
 
   /**
    * DEL-15 — a withdrawal skips the authenticator whatever the payload says
-   * @dev DEL-13 held the direction and emptied the payload; this holds a payload DEL-14 has just
-   * shown does reach an authenticator and flips the direction instead. Between the three the guard
-   * is pinned as the conjunction it is written as. Nothing is delegated here beforehand, so the
-   * withdrawal is not even undoing anything — and still must not call out, because the escape hatch
-   * has to work against an authenticator that has started refusing every call.
+   * @dev DEL-13 keeps the direction and empties the payload. This case keeps a payload that DEL-14
+   * shows reaches an authenticator, and it changes the direction. The three cases together show
+   * that the guard is the conjunction that the code states.
+   * @dev Nothing is delegated before this case, so the withdrawal undoes nothing. The withdrawal
+   * must still make no call, because the owner must be able to withdraw an authenticator that
+   * refuses every call.
    */
   function test_DEL_15_withdrawalSkipsTheAuthenticatorWhateverThePayload() public {
     RevertingAuthenticator bad = new RevertingAuthenticator();
@@ -400,8 +409,8 @@ contract DelegationTest is SignerAuthenticatorBase {
 
   /**
    * DEL-16 — a delegation signed for one account is refused for another account of one signer
-   * @dev Two ERC-1271 wallets sharing one signer accept the same signatures, so only the signed
-   * `owner` tells them apart.
+   * @dev Two ERC-1271 wallets that share one signer accept the same signatures. Only the signed
+   * `owner` shows the difference between them.
    */
   function test_DEL_16_delegationIsBoundToItsOwner() public {
     (address sharedSigner, uint256 sharedSignerKey) = makeAddrAndKey('shared signer');
@@ -420,7 +429,8 @@ contract DelegationTest is SignerAuthenticatorBase {
     );
     assertFalse(hub.authDelegated(walletB, address(authenticator)), 'B not delegated');
 
-    // the same signature on the account it specifies is accepted, so the refusal is evidence
+    // The hub accepts the same signature on the account that it specifies, so the refusal above is
+    // valid evidence
     vm.prank(relayer);
     hub.updateDelegation(
       walletA, address(authenticator), true, _encodeSigner(signer), 7, deadline, sig
@@ -429,7 +439,7 @@ contract DelegationTest is SignerAuthenticatorBase {
   }
 
   /**
-   * DEL-17 — a signature on the owner's own delegation call is checked and spends its nonce
+   * DEL-17 — a signature on a delegation call of the owner is checked and spends its nonce
    * @dev A signature by another key reverts with `InvalidDelegationSignature`. The owner's
    * signature delegates and spends nonce 9, so the signed delegation cannot be replayed. An empty
    * signature withdraws without spending a nonce.

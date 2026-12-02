@@ -28,15 +28,16 @@ import {
  * @title MulticallTest
  * @notice MC-01..07, MC-09 and MC-FUZZ — the batching surface
  * @dev `multicall` runs each entry under the same guards as a direct call and limits the batch as
- * a whole, so one refusal reverts every entry. The native-value cases test this limit: a batch may
- * spend only the value the caller sent, and the hub's own native balance must remain unchanged.
+ * a whole, so one refusal reverts every entry.
+ * @dev The native-value cases test this limit. A batch can spend only the value that the caller
+ * sent, and the native balance of the hub must not change.
  */
 contract MulticallTest is SignerAuthenticatorBase {
   uint160 internal constant AMOUNT = 1 ether;
 
   bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
 
-  /// @dev The native balance the hub holds before a call, so `msg.value + 1` is payable
+  /// @dev The native balance that the hub holds before a call, so `msg.value + 1` is payable
   uint256 internal constant PREFUND = 1 ether;
   uint256 internal constant VALUE = 1 ether;
 
@@ -84,7 +85,7 @@ contract MulticallTest is SignerAuthenticatorBase {
     assertGt(gasUsages[1], 0, 'and the order reported the gas it spent');
   }
 
-  /// MC-02 — each sub-call may spend the value, but the batch as a whole may not spend it twice
+  /// MC-02 — each sub-call can spend the value, but the batch as a whole cannot spend it twice
   function test_MC_02_batchIsBoundedAsAWhole() public {
     vm.deal(address(hub), 2 * VALUE);
     vm.deal(owner, VALUE);
@@ -109,7 +110,7 @@ contract MulticallTest is SignerAuthenticatorBase {
     assertEq(callee.callCount(), 0, 'the whole batch rolled back');
   }
 
-  /// MC-03 — a sub-call's revert arrives at the caller with its arguments intact
+  /// MC-03 — the revert of a sub-call arrives at the caller with its arguments intact
   function test_MC_03_subCallRevertBubbles() public {
     CalleeMock stranger = new CalleeMock();
 
@@ -127,7 +128,7 @@ contract MulticallTest is SignerAuthenticatorBase {
     hub.multicall(batch);
   }
 
-  /// MC-04 — two independent orders in one batch both settle, in the order given
+  /// MC-04 — two independent orders in one batch both settle, in the order of the batch
   function test_MC_04_twoOrdersInOneBatch() public {
     bytes[] memory batch = new bytes[](2);
     batch[0] = _orderCalldata(1 ether, hex'a1');
@@ -150,13 +151,16 @@ contract MulticallTest is SignerAuthenticatorBase {
   }
 
   /**
-   * MC-07 — each entry is measured on its own, not given a running total of the batch
-   * @dev The same two entries are run in both orders, and the order-settling one has to be the
-   * dearer of the two either way. That is what separates a per-entry figure from a cumulative one:
-   * a running total only ever grows, so it reports the *second* entry as dearer whichever entry it
-   * is, and the reversed arrangement catches it. Cold-storage costs fall on whichever entry runs
-   * first, so they work against the assertion in one arrangement and for it in the other. An empty
-   * `forwardCalls` is the cheap entry — it runs no sub-call at all.
+   * MC-07 — `multicall` measures the gas of each entry on its own and does not report a running
+   * total of the batch
+   * @dev The test runs the same two entries in both orders. In both orders, the entry that settles
+   * an order must use more gas than the other entry.
+   * @dev The assertion shows the difference between a per-entry figure and a cumulative figure. A
+   * running total only grows, so it reports the second entry as the larger one for any entry. The
+   * reversed order catches this.
+   * @dev The cold-storage costs fall on the entry that runs first. They work against the assertion
+   * in one order and for the assertion in the other order.
+   * @dev An empty `forwardCalls` is the cheap entry, because it runs no sub-call.
    */
   function test_MC_07_gasIsMeasuredPerEntry() public {
     bytes memory cheap = abi.encodeCall(
@@ -188,7 +192,7 @@ contract MulticallTest is SignerAuthenticatorBase {
     assertGt(reversed[0], reversed[1], 'and still cost more when it ran first');
   }
 
-  /// MC-05 — the hub has no `receive`, so a bare transfer cannot strand native in it
+  /// MC-05 — the hub has no `receive`, so a bare transfer cannot leave native value in the hub
   function test_MC_05_plainNativeTransferIsRefused() public {
     vm.deal(owner, 1);
 
@@ -201,11 +205,12 @@ contract MulticallTest is SignerAuthenticatorBase {
   }
 
   /**
-   * MC-09 — a delegation relayed through `forwardCalls` with `allowFailure` set survives being
-   * front-run, so the order batched after it still settles
+   * MC-09 — a delegation relayed through `forwardCalls` with `allowFailure` set survives a
+   * front-run, so the order after it in the batch still settles
    * @dev The front-runner submits the same signed delegation first, which spends its nonce. The
-   * relayer's copy then reverts; with `allowFailure` false that unwinds the whole batch, with it
-   * true the batch carries on, and the delegation is in place either way.
+   * copy of the relayer then reverts.
+   * @dev If `allowFailure` is false, the revert unwinds the whole batch. If `allowFailure` is true,
+   * the batch continues. In both cases the delegation is in place.
    */
   function test_MC_09_aFrontRunDelegationDoesNotUnwindTheBatch() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -250,7 +255,7 @@ contract MulticallTest is SignerAuthenticatorBase {
     bytes[] memory batch = new bytes[](2);
     batch[1] = abi.encodeCall(IKSAllowanceHubV2.settleOrder, (order, orderAuth, solution, ''));
 
-    // the front-runner lands the same signed delegation first
+    // The front-runner submits the same signed delegation first
     vm.prank(recipient);
     hub.updateDelegation(
       owner,
@@ -262,13 +267,13 @@ contract MulticallTest is SignerAuthenticatorBase {
       delegationSig
     );
 
-    // with `allowFailure` false, the spent nonce unwinds the batch
+    // With `allowFailure` false, the spent nonce unwinds the batch
     batch[0] = abi.encodeCall(IKSAllowanceHubV2.forwardCalls, (_call3s(targets, relayed, 0)));
     vm.prank(relayer);
     vm.expectRevert(abi.encodeWithSignature('Error(string)', 'Multicall3: call failed'));
     hub.multicall(batch);
 
-    // with it true, the batch carries past the delegation and settles the order
+    // With `allowFailure` true, the batch continues after the delegation and settles the order
     batch[0] = abi.encodeCall(IKSAllowanceHubV2.forwardCalls, (_call3s(targets, relayed, 1)));
     uint256 calleeBefore = _calleeBalance();
 
@@ -281,13 +286,14 @@ contract MulticallTest is SignerAuthenticatorBase {
 
   /**
    * MC-06 — one batch approves a signer at an authenticator and then spends on it
-   * @dev The relayer submits both halves and signs neither: `forwardCalls` relays the owner's
-   * `updateAuthentication` (the authenticator sees the hub as `msg.sender`, so the owner's own
-   * approval signature is what authorises it), and the order in the next slot settles on the signer
-   * that call has just approved, over the delegated entry point, with the signer signing rather than the
-   * wallet. Nothing outside the batch approves the signer, which the pre-state assertion fixes; the
-   * delegation put in place beforehand carries no payload, so the hub's gate is open while the
-   * authenticator still knows nothing.
+   * @dev The relayer submits both halves and signs neither of them. `forwardCalls` relays the
+   * `updateAuthentication` call of the owner. The authenticator sees Multicall3 as `msg.sender`,
+   * so the approval signature of the owner authorizes the call.
+   * @dev The order in the next entry settles on the signer that the first call approved. The order
+   * uses the delegated path, and the signer signs the order, not the wallet.
+   * @dev Nothing outside the batch approves the signer. The assertion on the state before the batch
+   * fixes this. The delegation that the test puts in place beforehand has no payload, so the hub
+   * accepts the authenticator while the authenticator has no approval.
    */
   function test_MC_06_approveASignerAndSpendOnItInOneBatch() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -325,8 +331,8 @@ contract MulticallTest is SignerAuthenticatorBase {
     batch[0] = abi.encodeCall(IKSAllowanceHubV2.forwardCalls, (_call3s(targets, relayed, 0)));
     batch[1] = abi.encodeCall(IKSAllowanceHubV2.settleOrder, (order, orderAuth, solution, ''));
 
-    // the second half on its own is refused, so the batch below is evidence that the first half
-    // did the approving rather than that the order never needed one
+    // The hub refuses the second half on its own. The batch below therefore shows that the first
+    // half approved the signer, and that the order needed an approval.
     bytes[] memory orderOnly = new bytes[](1);
     orderOnly[0] = batch[1];
 
@@ -371,9 +377,9 @@ contract MulticallTest is SignerAuthenticatorBase {
   }
 
   /**
-   * MC-FUZZ — value survives a batch exactly when every selector in it is payable
-   * @dev Every sub-call is a `delegatecall`, so each one sees the outer `msg.value`; a
-   * non-payable selector therefore rejects the whole batch on its own dispatcher check.
+   * MC-FUZZ — a batch with native value succeeds only when every selector in it is payable
+   * @dev Every sub-call is a `delegatecall`, so each sub-call sees the outer `msg.value`. The
+   * dispatcher check of a non-payable selector therefore rejects the whole batch.
    */
   function testFuzz_MC_FUZZ_valueNeedsAnAllPayableBatch(BatchFuzz memory f) public {
     uint256 count = bound(f.itemCount, 1, 5);
@@ -385,7 +391,7 @@ contract MulticallTest is SignerAuthenticatorBase {
 
     for (uint256 i = 0; i < count; i++) {
       if (_isPayableItem(f.payableMask, i)) {
-        // `revokeNonce` is payable and leaves a bit behind, so the run is observable
+        // `revokeNonce` is payable and sets a bit, so a test can observe that the call ran
         batch[i] = abi.encodeCall(IUnorderedNonce.revokeNonce, (i));
         expectedBitmap |= 1 << i;
       } else {
@@ -397,8 +403,8 @@ contract MulticallTest is SignerAuthenticatorBase {
     vm.deal(owner, value);
 
     if (value > 0 && !allPayable) {
-      // The non-payable guard reverts with no data and `multicall` bubbles what it received, so
-      // the batch surfaces an empty revert. `bytes('')` matches that and nothing carrying data
+      // The non-payable guard reverts with no data, and `multicall` bubbles the revert data that it
+      // receives. The batch therefore reverts with empty data. `bytes('')` matches only that.
       vm.prank(owner);
       vm.expectRevert(bytes(''));
       hub.multicall{value: value}(batch);
@@ -435,7 +441,8 @@ contract MulticallTest is SignerAuthenticatorBase {
     return (uint256(mask) >> index) & 1 == 1;
   }
 
-  /// @dev An order of `owner` that draws `amount` of `token18` and calls the callee once
+  /// @dev Calldata of `settleOrder` for an order of `owner` that draws `amount` of `token18` and
+  /// calls the callee once
   function _orderCalldata(uint160 amount, bytes memory data) internal view returns (bytes memory) {
     AHV2Order memory order = _openAhv2Order(
       _allowances(_tokenAllowance(amount)),
@@ -454,7 +461,8 @@ contract MulticallTest is SignerAuthenticatorBase {
       _openAhv2Order(new ERC20Allowance[](0), _noHooks(), _noCalls(), nonce, vm.getBlockTimestamp());
   }
 
-  /// @dev The call that `owner` makes to settle `order` after its calls are set to `calls`
+  /// @dev Calldata of `settleOrder` that `owner` sends to settle `order` after the function sets
+  /// the calls of `order` to `calls`
   function _settleCalldata(AHV2Order memory order, CallParams[] memory calls)
     internal
     view
@@ -463,7 +471,7 @@ contract MulticallTest is SignerAuthenticatorBase {
     return _settleCalldata(order, calls, new uint256[](calls.length));
   }
 
-  /// @dev As above, with the solution's `callValues` set to `callValues`
+  /// @dev As above, with the `callValues` of the solution set to `callValues`
   function _settleCalldata(
     AHV2Order memory order,
     CallParams[] memory calls,

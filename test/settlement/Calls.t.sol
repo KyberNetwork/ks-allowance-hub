@@ -26,16 +26,17 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
 /**
  * @title CallsTest
- * @notice `OWN-01..07` and `CALLEE-01..03` — the order's calls and the whitelist every callee
- * passes
- * @dev The order fixes `calls`, which run in the order listed. The role constant is written out
- * rather than imported: a role read from the hub would agree with a wrong one.
+ * @notice `OWN-01..07` and `CALLEE-01..03` — the calls of the order and the whitelist that every
+ * callee passes
+ * @dev The order fixes `calls`. The hub runs the calls in the order of the list.
+ * @dev The test writes the role constant out and does not import it. A role that the test reads
+ * from the hub would match a wrong role.
  */
 contract CallsTest is SettlementBase {
-  /// @dev Permit2 does not expose this in the vendored interface, so it is written out here
+  /// @dev The vendored Permit2 interface does not expose this selector, so the test writes it out
   bytes4 internal constant PERMIT2_INVALID_SIGNER = bytes4(keccak256('InvalidSigner()'));
 
-  /// @dev Written out rather than imported: a role read from the hub would agree with a wrong one
+  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
   bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
 
   // -------------------------------------------------------------------------------------------
@@ -44,10 +45,11 @@ contract CallsTest is SettlementBase {
 
   /**
    * OWN-01 — the calls run in the order listed
-   * @dev All four calls go to one callee, so this is about when they ran and not about who was
-   * called. The observer at the head of the list finds nothing, which a list run in reverse order
-   * would not. The last observer finds the last of the two products, so it ran after both
-   * producers rather than merely after the first.
+   * @dev All four calls go to one callee, so the case tests when the calls run and not which callee
+   * the hub calls.
+   * @dev The observer at the head of the list finds nothing. A list that runs in reverse order does
+   * not give this result. The last observer finds the last of the two products, so it ran after
+   * both producers and not only after the first.
    */
   function test_OWN_01_callsRunInOrder() public {
     ObservingCalleeMock ledger = new ObservingCalleeMock();
@@ -78,10 +80,12 @@ contract CallsTest is SettlementBase {
   }
 
   /**
-   * OWN-02 — the Permit2 witness pins the calls the owner signed
-   * @dev The first step is the control: the same order with the calls left alone settles, so the
-   * refusal in the second is evidence about the witness covering `calls` rather than about a
-   * signature that was never going to be accepted. Only one byte of call data separates them.
+   * OWN-02 — the Permit2 witness covers the calls that the owner signed
+   * @dev The first step is the control. The same order, with the calls unchanged, settles. The
+   * refusal in the second step therefore shows that the witness covers `calls`.
+   * @dev The refusal does not show that the hub rejects a signature that was invalid from the
+   * start.
+   * @dev The two steps differ by one byte of call data.
    */
   function test_OWN_02_witnessBindsCalls() public {
     ERC20Allowance[] memory erc20s = _allowances(_tokenAllowance(AMOUNT));
@@ -113,10 +117,10 @@ contract CallsTest is SettlementBase {
   }
 
   /**
-   * OWN-03 — calls swapped after the authenticator's signature are refused on the delegated entry
-   * point
-   * @dev Carries a hook as well as calls, so both of those signed members are exercised. As
-   * in OWN-02 the first step is the control.
+   * OWN-03 — the delegated path refuses an order whose calls change after the signature of
+   * the authenticator
+   * @dev The order has a hook and calls, so the case tests both of these signed members. As in
+   * OWN-02, the first step is the control.
    */
   function test_OWN_03_authenticationBindsCalls() public {
     _delegateSignerThroughHub(signer);
@@ -158,11 +162,12 @@ contract CallsTest is SettlementBase {
   }
 
   /**
-   * OWN-07 — the event lists the value of each call with a value, in order
-   * @dev Four calls to two callees, two of them valued, neither at the end of the list. A walk
-   * that reversed the list or kept the zero-value entries produces a different array from the one
-   * written out here, and the two entries differ in both target and amount, so nothing about the
-   * expectation is symmetric.
+   * OWN-07 — the event lists the value of each call that has a value, in order
+   * @dev Four calls go to two callees. Two of the calls have a value, and neither is at the end of
+   * the list.
+   * @dev A walk that reverses the list, or keeps the zero-value entries, produces a different array
+   * from the expected array in the test. The two entries differ in target and in amount, so the
+   * expectation has no symmetry.
    */
   function test_OWN_07_eventListsTheValueOfEachCall() public {
     CallParams[] memory calls = new CallParams[](4);
@@ -200,7 +205,7 @@ contract CallsTest is SettlementBase {
       'the valued calls in order, zero-value calls dropped'
     );
 
-    // the listed amounts are what moved, so the event is not a claim about nothing
+    // the amounts in the event are the amounts that moved
     assertEq(address(callee).balance - calleeBefore, 1, 'the first valued call transferred 1 wei');
     assertEq(address(callee2).balance - callee2Before, 2, 'the second valued call transferred 2');
     assertEq(address(hub).balance, 0, 'the hub holds no native balance');
@@ -209,11 +214,11 @@ contract CallsTest is SettlementBase {
   }
 
   // -----------------------------------------------------------------------------------------
-  // CALLEE — the per-call whitelist gate
+  // CALLEE — the whitelist check on each call
   // -----------------------------------------------------------------------------------------
 
-  /// CALLEE-01 — a callee without the role is refused, and the order rolls back whole, earlier
-  /// calls included
+  /// CALLEE-01 — the hub refuses a callee without the role and rolls back the whole order,
+  /// including the earlier calls
   function test_CALLEE_01_unwhitelistedCalleeIsRejected() public {
     CalleeMock stranger = new CalleeMock();
 
@@ -261,7 +266,7 @@ contract CallsTest is SettlementBase {
     assertEq(IERC20(token18).balanceOf(address(stranger)), AMOUNT, 'and the transfer reached it');
   }
 
-  /// CALLEE-02 — a guardian can drop a callee, and the very next order stops working
+  /// CALLEE-02 — a guardian can revoke the role of a callee, and the next order fails
   function test_CALLEE_02_guardianRevokeStopsTheNextOrder() public {
     AHV2Order memory order = _ownedOrder(owner);
     order.calls = _calls(_calleeCall(hex'01'));
@@ -287,7 +292,7 @@ contract CallsTest is SettlementBase {
     assertEq(callee.callCount(), 1, 'and no second call happened');
   }
 
-  /// CALLEE-03 — every whitelisted callee in the list is called exactly once, with its own data
+  /// CALLEE-03 — the hub calls every whitelisted callee in the list exactly once, with its own data
   function test_CALLEE_03_eachCalleeCalledOnce() public {
     bytes memory dataA = hex'a1';
     bytes memory dataB = hex'b2';

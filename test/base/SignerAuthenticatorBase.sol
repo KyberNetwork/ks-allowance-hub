@@ -10,19 +10,20 @@ import {AHV2Order} from '../../src/types/AHV2Order.sol';
 
 /**
  * @title SignerAuthenticatorBase
- * @notice Contract base for the hub batches that reach the hub over the delegated-authentication
- * rail: deploys {SignerAuthenticatorMock} against the hub and builds the approvals and order
- * signatures it accepts
- * @dev As in {HubBase}, every digest is assembled from literals written out here.
+ * @notice Contract base for the hub test batches that use the delegated-authentication path. It
+ * deploys {SignerAuthenticatorMock} for the hub and builds the approvals and the order signatures
+ * that the mock accepts.
+ * @dev As in {HubBase}, this contract assembles every digest from literals that it writes out.
  */
 abstract contract SignerAuthenticatorBase is HubBase {
-  /// @dev Transcribed from {SignerAuthenticatorMock}, never imported
+  /// @dev Transcribed from {SignerAuthenticatorMock} and never imported
   bytes32 internal constant SIGNER_UPDATE_TYPEHASH =
     keccak256('SignerUpdate(address owner,bytes data,uint256 nonce,uint256 deadline)');
 
   SignerAuthenticatorMock internal authenticator;
 
-  /// @dev The account the owner approves at the authenticator, and its private key
+  /// @dev The account that the owner approves at the authenticator, and the private key of the
+  /// account
   address internal signer;
   uint256 internal signerPk;
 
@@ -40,7 +41,7 @@ abstract contract SignerAuthenticatorBase is HubBase {
     return lDomainSeparator('AHV2 Signer Authenticator Mock', '1', address(authenticator));
   }
 
-  /// @dev The payload `initAuthentication` reads
+  /// @dev The payload that `initAuthentication` reads
   function _encodeSigner(address orderSigner) internal pure returns (bytes memory) {
     return abi.encode(orderSigner);
   }
@@ -50,7 +51,7 @@ abstract contract SignerAuthenticatorBase is HubBase {
     return abi.encode(orderSigner, true);
   }
 
-  /// @dev The owner's signature over a decision about `orderSigner`
+  /// @dev The signature of the owner over a decision about `orderSigner`
   function _signSignerUpdate(address orderSigner, bool approved, uint256 nonce, uint256 deadline)
     internal
     view
@@ -73,8 +74,8 @@ abstract contract SignerAuthenticatorBase is HubBase {
     );
   }
 
-  /// @dev Approves `orderSigner` through the hub, which reaches the authenticator as
-  /// `initAuthentication`
+  /// @dev Approves `orderSigner` through the hub. The hub calls `initAuthentication` on the
+  /// authenticator.
   function _delegateSignerThroughHub(address orderSigner) internal {
     vm.prank(owner);
     hub.updateDelegation(
@@ -88,7 +89,7 @@ abstract contract SignerAuthenticatorBase is HubBase {
     );
   }
 
-  /// @dev The `authenticationData` the authenticator reads
+  /// @dev The `authenticationData` that the authenticator reads
   function _authData(address orderSigner, bytes memory signature)
     internal
     pure

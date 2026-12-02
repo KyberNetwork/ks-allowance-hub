@@ -16,15 +16,14 @@ import {SolutionApproval} from '../../src/types/SolutionApproval.sol';
 
 /**
  * @title SchemaHash
- * @notice Single source of struct hashes for the suite, each taken against the `encodeType` its own
- * struct declares
- * @dev The schemas come from `forge bind-json`, so the expected side of a signature assertion is
- * read off the struct rather than transcribed. Digests are assembled from these hashes in
- * {V2TestBase}.
+ * @notice Single source of struct hashes for the suite. Each hash uses the `encodeType` that the
+ * struct declares.
+ * @dev The schemas come from `forge bind-json`. The expected side of a signature assertion comes
+ * from the struct and not from a transcription. {V2TestBase} assembles digests from these hashes.
  */
 library SchemaHash {
-  /// @dev `address(uint160(uint256(keccak256('hevm cheat code'))))`, written out so a library can
-  /// reach the cheatcodes without inheriting a test contract
+  /// @dev `address(uint160(uint256(keccak256('hevm cheat code'))))`. The address is written out, so
+  /// a library can call the cheatcodes without inheriting a test contract.
   Vm private constant VM = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
   function ahv2Order(AHV2Order memory o) internal pure returns (bytes32) {

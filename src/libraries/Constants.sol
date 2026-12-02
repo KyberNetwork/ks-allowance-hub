@@ -4,7 +4,7 @@ pragma solidity ^0.8.0;
 /// @title Constants
 /// @notice Constants shared by the hub, its base contracts and its authenticators
 library Constants {
-  /// @dev Role a callee must hold to be called by an order
+  /// @dev Role that a callee must hold for an order to call the callee
   bytes32 internal constant WHITELISTED_CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
 
   /// @dev The zero address
@@ -26,6 +26,6 @@ library Constants {
   uint256 internal constant AFTER_SETTLEMENT_HOOKS_OFFSET = 64;
 
   /// @dev Offset of the high byte of {AHV2Order-flags}. The byte is the number of leading ERC20
-  /// transfers drawn from the owner's Permit2 allowance.
+  /// transfers that the hub draws from the owner's Permit2 allowance.
   uint256 internal constant PERMIT2_TRANSFERS_OFFSET = 248;
 }

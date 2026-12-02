@@ -37,11 +37,11 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
 /**
  * @title HubBase
- * @notice Contract base for the {KSAllowanceHubV2} batches: deploys the hub against the real
- * Permit2 on a mainnet fork, wires the mocks, and builds and signs orders.
- * @dev Every signature here is produced from the literals in {V2TestBase}. Nothing in this file may
- * use a production type string, typehash or hashing library, or the suite would only prove
- * that the hub agrees with itself.
+ * @notice Contract base for the {KSAllowanceHubV2} test batches. It deploys the hub with the real
+ * Permit2 on a mainnet fork, connects the mocks, and builds and signs orders.
+ * @dev Every signature here comes from the literals in {V2TestBase}. This file must not use a
+ * production type string, typehash or hashing library. If it does, the suite only proves that the
+ * hub agrees with itself.
  */
 abstract contract HubBase is V2TestBase {
   KSAllowanceHubV2 internal hub;
@@ -54,7 +54,7 @@ abstract contract HubBase is V2TestBase {
 
   uint256 internal constant NFT_ID = 1;
 
-  /// @dev The canonical Multicall3 address, written out rather than imported
+  /// @dev The canonical Multicall3 address. The address is written out and not imported.
   address internal multicall3 = 0xcA11bde05977b3631167028862bE2a173976CA11;
 
   function setUp() public virtual {
@@ -94,8 +94,8 @@ abstract contract HubBase is V2TestBase {
     vm.label(token6, 'token6');
   }
 
-  /// @dev One {IMulticall3-Call3} per target and payload; the entry at index `i` allows failure
-  /// when bit `i` of `allowFailureMask` is set
+  /// @dev One {IMulticall3-Call3} for each target and payload. The entry at index `i` allows
+  /// failure when bit `i` of `allowFailureMask` is set.
   function _call3s(address[] memory targets, bytes[] memory data, uint256 allowFailureMask)
     internal
     pure
@@ -124,9 +124,10 @@ abstract contract HubBase is V2TestBase {
   }
 
   /**
-   * @dev The owner's Permit2 allowance to the hub, which the Permit2 transfers of an order draw on.
-   * The amount is finite because Permit2 does not decrement `type(uint160).max`, so an unlimited
-   * allowance could not distinguish the two pull rails.
+   * @dev The Permit2 allowance of the owner to the hub. The Permit2 transfers of an order use this
+   * allowance.
+   * @dev The amount is finite, because Permit2 does not decrement `type(uint160).max`. An unlimited
+   * allowance cannot show the difference between the two pull paths.
    */
   function _grantPermit2Allowance(address token, uint160 amount) internal {
     vm.prank(owner);
@@ -142,7 +143,8 @@ abstract contract HubBase is V2TestBase {
     assertTrue(ok, 'permit2 approve');
   }
 
-  /// @dev How much of `token` the hub may still pull over the owner's Permit2 allowance
+  /// @dev The amount of `token` that the hub can still pull through the Permit2 allowance of the
+  /// owner
   function _permit2Allowance(address token) internal view returns (uint160 allowed) {
     (bool ok, bytes memory data) = permit2.staticcall(
       abi.encodeWithSignature('allowance(address,address,address)', owner, token, address(hub))
@@ -152,8 +154,8 @@ abstract contract HubBase is V2TestBase {
   }
 
   /**
-   * @dev The whole {IAuthDelegator-DeadlinePassed} payload, with the argument order written out
-   * here. The error carries values, so a selector-only expectation would not match it.
+   * @dev The whole {IAuthDelegator-DeadlinePassed} payload. This function writes out the argument
+   * order. The error carries values, so an expectation with only the selector does not match it.
    */
   function _deadlinePassed(uint256 deadline) internal view returns (bytes memory) {
     return abi.encodeWithSelector(
@@ -175,7 +177,7 @@ abstract contract HubBase is V2TestBase {
     );
   }
 
-  /// @dev Selects the single `SettleOrder` the hub emitted from the fork's log stream
+  /// @dev Selects the single `SettleOrder` event that the hub emitted, from the logs of the fork
   function _settlementLog() internal view returns (Vm.Log memory entry) {
     Vm.Log[] memory entries = vm.getRecordedLogs();
 
@@ -220,12 +222,13 @@ abstract contract HubBase is V2TestBase {
     return ERC721Transfer({token: address(nft), tokenId: NFT_ID, target: target});
   }
 
-  /// @dev An order's ERC20 allowance: the amount that may leave the owner, with no target
+  /// @dev An ERC20 allowance of an order. This is the amount that can leave the owner. It has no
+  /// target.
   function _tokenAllowance(uint160 amount) internal view returns (ERC20Allowance memory) {
     return ERC20Allowance({token: token18, amount: amount});
   }
 
-  /// @dev An order's NFT approval
+  /// @dev An NFT approval of an order
   function _nftApproval() internal view returns (ERC721Approval memory) {
     return ERC721Approval({token: address(nft), tokenId: NFT_ID});
   }
@@ -243,8 +246,8 @@ abstract contract HubBase is V2TestBase {
     return HookParams({hook: address(h), data: data});
   }
 
-  /// @dev The `flags` bits that select the calls of the hook at `index`: bit `index` for
-  /// `beforeSettlement` and bit `64 + index` for `afterSettlement`
+  /// @dev The `flags` bits that select the calls of the hook at `index`. Bit `index` selects
+  /// `beforeSettlement` and bit `64 + index` selects `afterSettlement`.
   function _hookFlags(uint256 index, bool runBefore, bool runAfter)
     internal
     pure
@@ -260,9 +263,9 @@ abstract contract HubBase is V2TestBase {
     }
   }
 
-  /// @dev `order` with `count` as the number of ERC20 entries pulled through the owner's Permit2
-  /// allowance (the high byte of `flags`), the other bits unchanged. It is set before the order is
-  /// signed or hashed.
+  /// @dev Sets the high byte of `order.flags` to `count`, which is the number of ERC20 entries that
+  /// the hub pulls through the Permit2 allowance of the owner. The other bits do not change. Call
+  /// this function before the test signs or hashes the order.
   function _withPermit2Transfers(AHV2Order memory order, uint256 count)
     internal
     pure
@@ -328,8 +331,8 @@ abstract contract HubBase is V2TestBase {
     });
   }
 
-  /// @dev Open to any submitter, any solution, plain ERC20 allowance, no NFT approval, zero
-  /// authenticator
+  /// @dev An order that any submitter and any solution can use, with an ERC20 allowance, no NFT
+  /// approval and the zero authenticator
   function _openAhv2Order(
     ERC20Allowance[] memory erc20Allowances,
     HookParams[] memory hooks,
@@ -397,9 +400,9 @@ abstract contract HubBase is V2TestBase {
   }
 
   /**
-   * @dev As above, sending the full allowance of every ERC20 transfer of `order` to `callee` and
-   * every NFT transfer to `callee2`, with one zero `callValues` entry and one empty `solverData` entry
-   * per call
+   * @dev As above. The solution sends the full allowance of every ERC20 transfer of `order` to
+   * `callee` and every NFT transfer to `callee2`. It has one zero `callValues` entry and one empty
+   * `solverData` entry for each call.
    */
   function _solution(AHV2Order memory order, uint256 nonce, uint256 expiration)
     internal
@@ -432,7 +435,7 @@ abstract contract HubBase is V2TestBase {
     return _solution(order, 0, expiration);
   }
 
-  /// @dev The solution for `order` with its default targets, valid for an hour
+  /// @dev The solution for `order` with the default targets, which is valid for one hour
   function _defaultSolution(AHV2Order memory order) internal view returns (AHV2Solution memory) {
     return _defaultSolution(order, 0);
   }
@@ -447,7 +450,7 @@ abstract contract HubBase is V2TestBase {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Signatures, built from the independent oracle only
+  // Signatures from the independent oracle only
   // ---------------------------------------------------------------------------------------------
 
   /// @dev An empty list of calls
@@ -474,8 +477,8 @@ abstract contract HubBase is V2TestBase {
     return lDomainSeparator('KyberSwap Allowance Hub', '2.0.0', address(hub));
   }
 
-  /// @dev Permit2 signature by `signerKey` over a permit that also covers `order`, for another
-  /// account to submit
+  /// @dev Permit2 signature of `signerKey` over a permit that also covers `order`. Another account
+  /// submits this signature.
   function _signPermit2Order(AHV2Order memory order, uint256 signerKey)
     internal
     view
@@ -499,8 +502,8 @@ abstract contract HubBase is V2TestBase {
     return _signPermit2Order(order, ownerKey);
   }
 
-  /// @dev The owner's Permit2 signature over a permit that does not cover an order, for the owner
-  /// to submit
+  /// @dev Permit2 signature of the owner over a permit that does not cover an order. The owner
+  /// submits this signature.
   function _signPlainPermit(
     ERC20Allowance[] memory erc20Allowances,
     uint256 nonce,
@@ -524,7 +527,7 @@ abstract contract HubBase is V2TestBase {
     return _sign(ownerKey, lTypedDataHash(_permit2DomainSeparator(), structHash));
   }
 
-  /// @dev The signature of the account holding `key` over `order` for the zero-authenticator flow
+  /// @dev The signature of the account that has `key` over `order`, for the zero-authenticator flow
   function _signOrder(AHV2Order memory order, uint256 key) internal view returns (bytes memory) {
     return _sign(key, lTypedDataHash(_hubDomain(), SchemaHash.ahv2Order(order)));
   }
@@ -534,7 +537,7 @@ abstract contract HubBase is V2TestBase {
     return _signOrder(order, ownerKey);
   }
 
-  /// @dev The solution approval lives under the hub's own EIP-712 domain
+  /// @dev The solution approval uses the EIP-712 domain of the hub
   function _signSolutionApproval(
     uint256 signerKey,
     AHV2Order memory order,
@@ -577,11 +580,12 @@ abstract contract HubBase is V2TestBase {
   }
 
   /**
-   * @dev Submits `callData` with the top 96 bits of the word holding the token set, then submits it
-   * as given. The order hash reads those words directly from calldata without masking them, so the
-   * dirty payload must be refused by the field reads that settle the order. Dirty first and clean
-   * second, so the clean step settling proves the payload was refused for the dirtying and not for
-   * anything else it carried.
+   * @dev Submits `callData` with the top 96 bits of the token word changed to ones. Then submits
+   * `callData` without a change. The order hash reads those words directly from calldata without
+   * a mask. Therefore the field reads that settle the order must refuse the dirty payload.
+   * @dev The dirty submission goes first and the clean submission goes second. If the clean
+   * submission settles, the hub refused the dirty payload because of the dirty bits and not
+   * because of anything else in the payload.
    */
   function _assertDirtyTokenWordIsRefused(address submitter, bytes memory callData) internal {
     uint256 word = type(uint256).max;

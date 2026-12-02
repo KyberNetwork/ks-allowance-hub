@@ -24,11 +24,12 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
  * @title EventsTest
  * @notice `SET-01`, `SET-03`, `CLIENT-01..02` and `EVT-01` — the `SettleOrder` event and the
  * results array
- * @dev The `SettleOrder` topic is written out in {HubBase} rather than imported: an expected
- * value taken from the contract under test would agree with a wrong one.
+ * @dev {HubBase} selects the event with the `SettleOrder` selector of the interface.
+ * @dev The tests build the expected payload with `abi.encode` from the order and the solution. An
+ * expected value that the test takes from the contract under test would match a wrong value.
  */
 contract EventsTest is SettlementBase {
-  /// @dev Permit2 does not expose this in the vendored interface, so it is written out here
+  /// @dev The vendored Permit2 interface does not expose this selector, so the test writes it out
   bytes4 internal constant PERMIT2_INVALID_SIGNER = bytes4(keccak256('InvalidSigner()'));
 
   address internal solverWallet;
@@ -41,7 +42,8 @@ contract EventsTest is SettlementBase {
   }
 
   /// @dev Inputs of {testFuzz_CLIENT_01_clientDataIsEmittedAsGiven} and
-  /// {testFuzz_CLIENT_02_clientDataIsCoveredByTheSignature}; `entryPoint` is bounded to `[0, 1]`
+  /// {testFuzz_CLIENT_02_clientDataIsCoveredByTheSignature}. Both tests bound `entryPoint` to
+  /// `[0, 1]`
   struct ClientDataFuzz {
     uint8 entryPoint;
     bytes clientData;
@@ -53,9 +55,10 @@ contract EventsTest is SettlementBase {
 
   /**
    * SET-01 — the whole `SettleOrder` payload of a relayed order, byte for byte
-   * @dev `orderHash` is indexed, so there are four topics, and the third is compared against the
-   * order hash rebuilt from the independent oracle. The order carries an allowance and an NFT
-   * approval, which the solution routes to `callee` and `callee2`.
+   * @dev `orderHash` is indexed, so the event has four topics. The test compares the third indexed
+   * topic with the order hash that the independent oracle rebuilds.
+   * @dev The order has an allowance and an NFT approval. The solution routes the allowance and the
+   * NFT approval to `callee` and `callee2`.
    */
   function test_SET_01_settleOrderPayload() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -87,11 +90,11 @@ contract EventsTest is SettlementBase {
     assertEq(_topicAddress(entry.topics[1]), relayer, 'caller is the submitter, not the owner');
     assertEq(_topicAddress(entry.topics[2]), owner, 'owner is the account the assets came from');
     assertEq(entry.topics[3], SchemaHash.ahv2Order(order), 'the order hash the owner signed');
-    // No call carries value, so the native transfers are empty
+    // No call has a value, so the native transfers are empty
     assertEq(entry.data, abi.encode(erc20s, nfts, new NativeTransfer[](0), bytes('')), 'payload');
   }
 
-  /// SET-03 — an order that moves nothing and calls nobody still settles and still emits
+  /// SET-03 — an order that moves no asset and makes no call still settles and emits the event
   function test_SET_03_emptyOrderStillEmits() public {
     ERC20Transfer[] memory noErc20s = new ERC20Transfer[](0);
     ERC721Transfer[] memory noNfts = new ERC721Transfer[](0);
@@ -119,9 +122,9 @@ contract EventsTest is SettlementBase {
   // -----------------------------------------------------------------------------------------
 
   /**
-   * CLIENT-01 — the `SettleOrder` of a settled order carries exactly the order's client data
-   * @dev Over both entry points, and over any client data drawn: delegated authentication and
-   * the Permit2 signature, each submitted by the solver.
+   * CLIENT-01 — the `SettleOrder` event carries exactly the client data of the settled order
+   * @dev The test covers the delegated and Permit2 paths, and any client data that the fuzzer
+   * draws. The solver submits each order.
    */
   function testFuzz_CLIENT_01_clientDataIsEmittedAsGiven(ClientDataFuzz memory p) public {
     uint8 entry = uint8(bound(p.entryPoint, 0, 1));
@@ -134,10 +137,10 @@ contract EventsTest is SettlementBase {
   }
 
   /**
-   * CLIENT-02 — the owner's signature covers the order's client data
-   * @dev The order is authenticated, or its witness signed, with client data A and submitted with
-   * A and one more byte. Each entry point refuses it with the error of its own check and nothing
-   * moves.
+   * CLIENT-02 — the owner's signature covers the client data of the order
+   * @dev The test authenticates the order, or signs its witness, with client data A. The test then
+   * submits the order with A and one more byte.
+   * @dev Each path refuses the order with the error of its own check, and no asset moves.
    */
   function testFuzz_CLIENT_02_clientDataIsCoveredByTheSignature(ClientDataFuzz memory p) public {
     uint8 entry = uint8(bound(p.entryPoint, 0, 1));
@@ -153,9 +156,10 @@ contract EventsTest is SettlementBase {
   }
 
   /**
-   * CLIENT-02b — client data submitted against empty signed client data reverts on every entry
-   * @dev CLIENT-02 with empty signed client data on every entry point, the case a fuzzed draw
-   * reaches only by chance
+   * CLIENT-02b — when the signed client data is empty, the delegated and Permit2 paths refuse the
+   * same order with client data
+   * @dev The same as CLIENT-02, with empty signed client data on the delegated and Permit2 paths. A
+   * fuzzed draw reaches this case only by chance.
    */
   function test_CLIENT_02b_emptyClientDataIsCoveredByTheSignature() public {
     for (uint8 entry = 0; entry < 2; entry++) {
@@ -168,10 +172,10 @@ contract EventsTest is SettlementBase {
   }
 
   /**
-   * @dev Authenticates or signs an order carrying `signedData`, and submits the same order carrying
-   * `submittedData` on the entry point `entry`, from the solver. When the two are equal the call is
-   * expected to emit `SettleOrder` with that data; otherwise it is expected to revert with the
-   * error of the entry point's own check.
+   * @dev Authenticates or signs an order that has `signedData`, and submits the same order with
+   * `submittedData` on the path `entry`, from the solver.
+   * @dev When the two are equal, the test expects the call to emit `SettleOrder` with that data.
+   * Otherwise the test expects the call to revert with the error of the check of that path.
    */
   function _submitWithClientData(
     uint8 entry,
@@ -202,8 +206,8 @@ contract EventsTest is SettlementBase {
     }
   }
 
-  /// @dev An order open to any submitter that draws {AMOUNT} of `token18`, carrying `clientData`
-  /// and authorized through `orderAuthenticator`
+  /// @dev Order that any submitter can submit. The order draws {AMOUNT} of `token18`, has
+  /// `clientData`, and uses `orderAuthenticator` as its authenticator
   function _clientDataOrder(address orderAuthenticator, uint256 nonce, bytes memory clientData)
     internal
     view
@@ -220,8 +224,8 @@ contract EventsTest is SettlementBase {
     order.clientData = clientData;
   }
 
-  /// @dev Expects the full `SettleOrder` payload of `order` from the solver when `matches`, and
-  /// `refusal` otherwise
+  /// @dev Expects the full `SettleOrder` payload of `order` from the solver when `matches` is true,
+  /// and the revert `refusal` when `matches` is false
   function _expectClientData(
     bool matches,
     bytes4 refusal,
@@ -249,9 +253,9 @@ contract EventsTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * EVT-01 — `SettleOrder` lists the transfers that happened, each with the solution's target
+   * EVT-01 — the `SettleOrder` event lists each transfer that happened with its solution target
    * @dev Two ERC20 transfers of different tokens and amounts go to two different targets, so the
-   * pairing cannot come out right by symmetry.
+   * pairing cannot be correct by symmetry.
    */
   function test_EVT_01_eventPairsTransfersWithTargets() public {
     uint160 sixAmount = 7e6;
@@ -298,7 +302,7 @@ contract EventsTest is SettlementBase {
       'each transfer with its target'
     );
 
-    // the listed transfers are what moved
+    // the transfers in the event are the transfers that happened
     assertEq(_balance(address(callee2)), AMOUNT, 'the first transfer');
     assertEq(IERC20(token6).balanceOf(solverWallet), sixAmount, 'the second transfer');
     assertEq(nft.ownerOf(NFT_ID), nftRecipient, 'the NFT transfer');

@@ -15,12 +15,12 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
 /**
  * @title SettleFuzzTest
- * @notice `ORDER-FUZZ` — one successful settlement property per authorization rail
+ * @notice `ORDER-FUZZ` — one property of a successful settlement for each authorization path
  * @dev Each property draws the order, the solution and the submitter through one struct.
  */
 contract SettleFuzzTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
-  // ORDER-FUZZ — one property per authorization rail
+  // ORDER-FUZZ — one property for each authorization path
   // -------------------------------------------------------------------------------------------
 
   /// @dev One parameter struct for the settlement fuzz tests
@@ -42,16 +42,21 @@ contract SettleFuzzTest is SettlementBase {
   /**
    * ORDER-FUZZ — a relayed order settles for any drawn order on each of the three authenticator
    * flows
-   * @dev `rail % 3` selects the authenticator: the zero address, with the owner's EIP-712 signature
-   * over the order spending the order nonce in the owner's namespace of the hub; the Permit2
-   * address, with a witness signature spending the Permit2 nonce; or an approved signer through the
-   * delegated authenticator, which spends the order nonce in its own bitmap. The call list ranges
-   * over empty and non-empty. `approveSolution` switches between a specified approver with a real
-   * approval and the sentinel; `numPermit2Transfers` is 0 or 1 and picks the pull path of the
-   * zero and the delegated rail, and the Permit2 signature transfer flow ignores it; `pinSubmitter`
-   * and the nonce are covered by the order hash the event reports and by the signature of the rail.
-   * The solution's targets are drawn and receive the transfers, and the drawn native value is
-   * placed on the first call.
+   * @dev `rail % 3` selects the authenticator.
+   * - When `rail % 3` is 0, the order uses the zero address. The EIP-712 signature of the owner
+   *   over the order spends the order nonce in the namespace of the owner in the hub.
+   * - When `rail % 3` is 1, the order uses the Permit2 address. A witness signature spends the
+   *   Permit2 nonce.
+   * - When `rail % 3` is 2, the order uses an approved signer through the delegated authenticator.
+   *   The authenticator spends the order nonce in its own bitmap.
+   * @dev The call list is empty or non-empty. `approveSolution` switches between a specified
+   * approver with a real approval and the sentinel.
+   * @dev `numPermit2Transfers` is 0 or 1. It picks the pull path of the zero-authenticator and
+   * delegated paths. The Permit2 signature transfer flow ignores it.
+   * @dev The order hash that the event reports, and the signature of the path, cover `pinSubmitter`
+   * and the nonce.
+   * @dev The test draws the targets of the solution, and they receive the transfers. The test
+   * places the drawn native value on the first call.
    */
   function testFuzz_ORDER_FUZZ_settleOrder(OrderFuzz memory f) public {
     uint8 rail = f.rail % 3;
@@ -120,10 +125,11 @@ contract SettleFuzzTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * @dev Bounds the drawn values. The targets range over every account that can receive both
-   * transfers and shows the move: non-zero, since both mocks refuse it; without code, since a
-   * contract target would need an ERC-721 receiver hook; and not the owner, whose balance would
-   * net to zero
+   * @dev Bounds the drawn values. The test draws the targets from every account that can receive
+   * both transfers and whose balance shows the move. Such an account meets three conditions.
+   * - It is not the zero address, because both mocks refuse that address.
+   * - It has no code, because a contract target needs an ERC-721 receiver hook.
+   * - It is not the owner, because the balance of the owner nets to zero.
    */
   function _boundFuzz(OrderFuzz memory f) private view {
     f.amount = uint160(bound(f.amount, 0, 100 ether));
@@ -138,9 +144,9 @@ contract SettleFuzzTest is SettlementBase {
     vm.assume(f.erc721Target != owner);
   }
 
-  /// @dev The drawn order, authorized through `orderAuthenticator`, and solution, and the native
-  /// value the submitter sends: the drawn value is placed on the first call, and is zero when
-  /// there is none
+  /// @dev Returns the drawn order with the authenticator `orderAuthenticator`, the drawn solution,
+  /// and the native value that the submitter sends. The value is on the first call, and is zero
+  /// when the order has no call
   function _fuzzOrder(OrderFuzz memory f, address submitter, address orderAuthenticator)
     private
     view

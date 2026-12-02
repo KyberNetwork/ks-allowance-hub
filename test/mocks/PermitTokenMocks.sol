@@ -11,18 +11,18 @@ import {
 
 /**
  * @title PermitTokenMocks
- * @notice The non-standard permit flavours that `forwardCalls` relays, beside the plain EIP-2612
- * one {ERC20Mock} carries. Each `permit` here recovers a real EIP-712 signature over its
- * arguments in a fixed order, so a call assembled with its arguments in the wrong order would
- * recover a different signer and fail rather than pass undetected.
- * @dev The type strings below are transcribed from the DAI permit and the ERC-721 permit drafts;
- * the tests sign against their own copies, never against these.
+ * @notice The non-standard permit types that `forwardCalls` relays, in addition to the plain
+ * EIP-2612 permit of {ERC20Mock}. Each `permit` here recovers a real EIP-712 signature over its
+ * arguments in a fixed order. If a call has its arguments in the wrong order, the recovered signer
+ * is different and the call fails.
+ * @dev The type strings below come from the DAI permit and the ERC-721 permit drafts. The tests
+ * sign against their own copies and never against these strings.
  */
 
 /**
- * @notice The seven-word permit DAI defines: a direction rather than an amount, against a counter
- * @dev `allowed` sets the allowance to all or nothing, and the nonce is a per-holder counter the
- * payload carries rather than a value the token looks up.
+ * @notice The eight-argument permit that DAI defines, with a boolean `allowed` instead of an amount
+ * @dev `allowed` sets the allowance to the maximum or to zero. The nonce is a counter for each
+ * holder. The payload carries the nonce, and the token does not look it up.
  */
 contract ERC20DaiPermitMock is ERC20, EIP712 {
   error DaiPermitExpired();
@@ -66,7 +66,7 @@ contract ERC20DaiPermitMock is ERC20, EIP712 {
   }
 }
 
-/// @notice ERC-721 permit as Uniswap v3 defines it: `(spender, tokenId, deadline, v, r, s)`
+/// @notice ERC-721 permit that Uniswap v3 defines: `(spender, tokenId, deadline, v, r, s)`
 contract ERC721PermitV3Mock is ERC721, EIP712 {
   error PermitExpired();
   error InvalidPermitSignature();
@@ -74,7 +74,7 @@ contract ERC721PermitV3Mock is ERC721, EIP712 {
   bytes32 private constant PERMIT_TYPEHASH =
     keccak256('Permit(address spender,uint256 tokenId,uint256 nonce,uint256 deadline)');
 
-  /// @dev One counter per token, as the v3 position manager does
+  /// @dev One counter for each token, as the v3 position manager does
   mapping(uint256 tokenId => uint256) public nonces;
 
   constructor() ERC721('V3 Permit NFT', 'V3P') EIP712('V3 Permit NFT', '1') {}
@@ -100,7 +100,7 @@ contract ERC721PermitV3Mock is ERC721, EIP712 {
   }
 }
 
-/// @notice ERC-721 permit as Uniswap v4 defines it: `(spender, tokenId, deadline, nonce,
+/// @notice ERC-721 permit that Uniswap v4 defines: `(spender, tokenId, deadline, nonce,
 /// signature)`
 contract ERC721PermitV4Mock is ERC721, EIP712 {
   error PermitExpired();
@@ -110,7 +110,8 @@ contract ERC721PermitV4Mock is ERC721, EIP712 {
   bytes32 private constant PERMIT_TYPEHASH =
     keccak256('Permit(address spender,uint256 tokenId,uint256 nonce,uint256 deadline)');
 
-  /// @dev Unordered nonces per owner, so the payload carries one rather than reading a counter
+  /// @dev Unordered nonces for each owner. The payload carries the nonce, and the token does not
+  /// read a counter.
   mapping(address owner => mapping(uint256 nonce => bool)) public nonceUsed;
 
   constructor() ERC721('V4 Permit NFT', 'V4P') EIP712('V4 Permit NFT', '1') {}
@@ -145,10 +146,11 @@ contract ERC721PermitV4Mock is ERC721, EIP712 {
 
 /**
  * @notice A token mock whose EIP-2612 `permit` calls back into the hub before it returns
- * @dev A relayed permit may start an order while the batch that relayed it is still running. That
- * is by design: `forwardCalls` moves no assets of its own and every payload it relays authorises
- * itself. This mock makes it observable. The permit arguments are ignored, since the subject is
- * the callback rather than a signature check.
+ * @dev A relayed permit can start an order while the batch that relays the permit still runs. This
+ * is by design. `forwardCalls` moves no assets of its own, and every payload that it relays
+ * authorizes itself.
+ * @dev This mock makes the callback observable. The mock ignores the permit arguments, because the
+ * test checks the callback and not a signature.
  */
 contract ReentrantPermitMock {
   address public immutable HUB;
@@ -178,7 +180,8 @@ contract ReentrantPermitMock {
 
 /**
  * @notice A token mock whose EIP-2612 `permit` records the `msg.sender` it was called by
- * @dev The permit arguments are ignored, since the subject is the caller a relayed call observes.
+ * @dev The mock ignores the permit arguments, because the test checks the caller that a relayed
+ * call observes.
  */
 contract CallerRecorderMock {
   address public lastCaller;

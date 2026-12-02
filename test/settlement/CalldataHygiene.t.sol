@@ -10,14 +10,16 @@ import {CallParams} from 'src/types/CallParams.sol';
 
 /**
  * @title CalldataHygieneTest
- * @notice DIRTY-01..04 — an order hash is taken from unmasked calldata on every settlement path
- * @dev The leaf hashes copy their struct's calldata words without masking them, which is only
- * sound because settling the order reads the same fields through Solidity, and that read rejects a
- * word carrying dirty high bits. These cases hold that: a path that stopped reading the
- * fields, or only needed the digest, would let a dirty payload through and fail here.
+ * @notice DIRTY-01..04 — the hub takes the order hash from unmasked calldata on every settlement
+ * path
+ * @dev The leaf hashes copy the calldata words of their struct without masking them. This is sound
+ * only because the settlement of the order reads the same fields through Solidity. That read
+ * rejects a word that has dirty high bits.
+ * @dev These cases test that rejection. If a path stops reading the fields, or needs only the
+ * digest, a dirty payload passes and the case fails.
  */
 contract CalldataHygieneTest is SettlementBase {
-  /// DIRTY-01 — a dirty token address word is refused for the zero authenticator, owner submitted
+  /// DIRTY-01 — the hub refuses a dirty token address word (zero authenticator, owner submits)
   function test_DIRTY_01_delegatedOwnerSubmitted() public {
     AHV2Order memory order =
       _order(address(0), _calls(_calleeCall(hex'01')), 90, vm.getBlockTimestamp() + 1 hours);
@@ -28,8 +30,8 @@ contract CalldataHygieneTest is SettlementBase {
   }
 
   /**
-   * DIRTY-02 — a dirty token address word is refused for the Permit2 authenticator, witnessed
-   * @dev The witness binds the same order members.
+   * DIRTY-02 — the hub refuses a dirty token address word (Permit2 authenticator, witness)
+   * @dev The witness covers the same order members.
    */
   function test_DIRTY_02_permit2Witnessed() public {
     AHV2Order memory order =
@@ -44,7 +46,7 @@ contract CalldataHygieneTest is SettlementBase {
     );
   }
 
-  /// DIRTY-03 — a dirty token address word is refused for a delegated authenticator
+  /// DIRTY-03 — the hub refuses a dirty token address word (delegated authenticator)
   function test_DIRTY_03_delegatedAuthenticated() public {
     _delegateSignerThroughHub(signer);
     AHV2Order memory order = _order(
@@ -60,8 +62,7 @@ contract CalldataHygieneTest is SettlementBase {
     );
   }
 
-  /// DIRTY-04 — a dirty token address word is refused for the Permit2 authenticator, owner
-  /// submitted
+  /// DIRTY-04 — the hub refuses a dirty token address word (Permit2 authenticator, owner submits)
   function test_DIRTY_04_permit2OwnerSubmitted() public {
     AHV2Order memory order =
       _order(permit2, _calls(_calleeCall(hex'02')), 93, vm.getBlockTimestamp() + 1 hours);

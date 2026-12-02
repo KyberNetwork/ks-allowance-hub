@@ -7,9 +7,10 @@ import {ISettlementContext} from '../../src/interfaces/base/ISettlementContext.s
 import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 import {ERC721Holder} from 'openzeppelin-contracts/contracts/token/ERC721/utils/ERC721Holder.sol';
 
-/// @notice Callee that records what the hub passed it, so tests can assert identity and ordering.
+/// @notice Callee that records what the hub passed it, so tests can assert identity and order.
 contract CalleeMock is IAHV2Callee, ERC721Holder {
-  /// @dev Read inside the call, where {msgSender} still returns the owner of the order settling
+  /// @dev Read inside the call, where {msgSender} still returns the owner of the order that the hub
+  /// settles
   address public seenMsgSender;
   /// @dev Read inside the call, where {solver} returns the caller of `settleOrder`
   address public seenSolver;
@@ -21,7 +22,7 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   /// @dev The `solverData` of the last call
   bytes public lastSolverData;
 
-  /// @dev Set by a test to have the callee pay a token out, proving the funds arrived
+  /// @dev Set by a test to make the callee pay a token out, which proves that the funds arrived
   address public payoutToken;
   address public payoutTo;
   uint256 public payoutAmount;
@@ -59,18 +60,19 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   }
 }
 
-/// @notice Callee that calls back into the hub, and records {msgSender} and {solver} on either side of the call.
+/// @notice Callee that calls back into the hub and records {msgSender} and {solver} before and
+/// after the call.
 contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   address public immutable HUB;
   bytes public reentryCalldata;
 
   /// @dev {msgSender} on entry to a call
   address public seenBefore;
-  /// @dev {msgSender} after the reentry call has returned
+  /// @dev {msgSender} after the reentry call returns
   address public seenAfter;
   /// @dev {solver} on entry to a call
   address public seenSolverBefore;
-  /// @dev {solver} after the reentry call has returned
+  /// @dev {solver} after the reentry call returns
   address public seenSolverAfter;
 
   constructor(address hub) {
@@ -102,10 +104,10 @@ contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   }
 }
 
-/// @notice Callee that returns its own identity and the data it was given, so results pin call
-/// order.
-/// @dev {CalleeMock} returns a per-callee counter, which cannot distinguish two callees
-/// interleaved in one order; this one can.
+/// @notice Callee that returns its own address and the data it receives, so the results show the
+/// call order.
+/// @dev {CalleeMock} returns a counter for each callee. That counter cannot distinguish two
+/// callees that run in one order. This callee can.
 contract EchoCalleeMock is IAHV2Callee {
   /// @dev Returns the callee, `ownerData` and `solverData`
   function execute(bytes calldata ownerData, bytes calldata solverData)
@@ -118,11 +120,11 @@ contract EchoCalleeMock is IAHV2Callee {
 }
 
 /**
- * @notice Callee whose calls can see each other's work, so a test can pin the order they ran in.
- * @dev A call built by {produce} stores its payload; one built by {observe} appends the payload as
- * it stood at that moment to {observations} and returns it. An observer that ran before a producer
- * therefore records empty bytes, which separates the fact that the calls ran from the order in
- * which they ran.
+ * @notice Callee whose calls can see the results of each other, so a test can check the order of
+ * the calls.
+ * @dev A call built by {produce} stores its payload. A call built by {observe} appends the current
+ * payload to {observations} and returns it. An observer that runs before a producer records empty
+ * bytes. This shows the difference between the fact that the calls ran and the order of the calls.
  */
 contract ObservingCalleeMock is IAHV2Callee, ERC721Holder {
   bytes1 private constant PRODUCE = 0x01;
@@ -138,7 +140,7 @@ contract ObservingCalleeMock is IAHV2Callee, ERC721Holder {
     return abi.encodePacked(PRODUCE, value);
   }
 
-  /// @dev Call data that records the product as it stands when the call runs
+  /// @dev Call data that records the product at the time of the call
   function observe() external pure returns (bytes memory) {
     return abi.encodePacked(OBSERVE);
   }

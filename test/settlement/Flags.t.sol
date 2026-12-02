@@ -19,12 +19,12 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 /**
  * @title FlagsTest
  * @notice `FLG-01..07` — the `flags` of an order: the Permit2 transfer count and the hook bits
- * @dev A Permit2 pull lowers the owner's Permit2 allowance to the hub and leaves the owner's
- * allowance of the token to the hub unchanged, and a hub pull does the opposite. Both allowances
- * are finite here so that either change is visible.
+ * @dev A Permit2 pull lowers the Permit2 allowance of the owner to the hub. It does not change the
+ * allowance that the owner gives the hub for the token. A hub pull does the opposite.
+ * @dev Both allowances are finite in these tests, so the tests can see either change.
  */
 contract FlagsTest is SettlementBase {
-  /// @dev Written out rather than imported: the batch overload of Permit2's `transferFrom`
+  /// @dev Selector of the batch overload of `transferFrom` of Permit2. The test writes it out
   bytes4 internal constant PERMIT2_BATCH_TRANSFER_FROM =
     bytes4(keccak256('transferFrom((address,address,uint160,address)[])'));
 
@@ -55,10 +55,11 @@ contract FlagsTest is SettlementBase {
   }
 
   /**
-   * FLG-01 — the first entries are pulled through Permit2 in one batch, the rest from the hub
-   * allowance
-   * @dev Three entries (`token18`, `token6`, `token18`) with a count of 2: one Permit2 batch with
-   * entries 0 and 1 in order, and entry 2 through the owner's allowance to the hub.
+   * FLG-01 — the hub pulls the first entries through Permit2 in one batch, and the rest from the
+   * hub allowance
+   * @dev The order has three entries (`token18`, `token6`, `token18`) and a count of 2.
+   * @dev The hub makes one Permit2 batch with entries 0 and 1, in that order. Entry 2 goes through
+   * the allowance of the owner to the hub.
    */
   function test_FLG_01_mixedSplit() public {
     AHV2Order memory order = _order3(2);
@@ -85,7 +86,8 @@ contract FlagsTest is SettlementBase {
 
   /**
    * FLG-02a — a count of 0 makes no Permit2 call
-   * @dev Two entries of `token18` and `token6`, both through the owner's allowance to the hub.
+   * @dev The order has two entries, of `token18` and `token6`. Both go through the allowance of the
+   * owner to the hub.
    */
   function test_FLG_02a_countZeroMakesNoPermit2Call() public {
     AHV2Order memory order = _order2(0);
@@ -104,8 +106,8 @@ contract FlagsTest is SettlementBase {
   }
 
   /**
-   * FLG-02b — a count equal to the number of entries pulls all of them in one Permit2 batch
-   * @dev The owner's allowance to the hub is unchanged.
+   * FLG-02b — a count equal to the number of entries pulls all entries in one Permit2 batch
+   * @dev The allowance of the owner to the hub does not change.
    */
   function test_FLG_02b_countOfAllEntriesLeavesTheHubAllowanceUntouched() public {
     AHV2Order memory order = _order2(2);
@@ -129,9 +131,10 @@ contract FlagsTest is SettlementBase {
 
   /**
    * FLG-03 — the Permit2 signature transfer flow ignores the count
-   * @dev A relayer submits with the witness signature and a count equal to the entries. The tokens
-   * move by signature transfer, and neither the owner's Permit2 allowance nor the allowance to the
-   * hub changes.
+   * @dev A relayer submits the order with the witness signature and a count equal to the number of
+   * entries.
+   * @dev The tokens move by signature transfer. Neither the Permit2 allowance of the owner nor the
+   * allowance to the hub changes.
    */
   function test_FLG_03_permit2SignatureFlowIgnoresTheCount() public {
     AHV2Order memory order = _order2(2);
@@ -153,9 +156,10 @@ contract FlagsTest is SettlementBase {
   }
 
   /**
-   * FLG-03b — a count above the number of entries is refused where the count is used
-   * @dev Two entries and a count of 3. The zero-authenticator owner flow reverts with nothing
-   * moved. The Permit2 signature transfer flow neither uses nor checks the count, so the same order
+   * FLG-03b — the hub refuses a count above the number of entries where it uses the count
+   * @dev The order has two entries and a count of 3. The zero-authenticator owner flow reverts, and
+   * no asset moves.
+   * @dev The Permit2 signature transfer flow does not use or check the count, so the same order
    * settles there by signature transfer.
    */
   function test_FLG_03b_countAboveTheEntriesIsRefusedWhereUsed() public {
@@ -191,8 +195,9 @@ contract FlagsTest is SettlementBase {
   }
 
   /**
-   * FLG-04 — at most 255 ERC20 entries
-   * @dev 256 entries are refused with their length, and 255 settle through the hub allowance.
+   * FLG-04 — an order has at most 255 ERC20 entries
+   * @dev The hub refuses 256 entries and reports their length. 255 entries settle through the hub
+   * allowance.
    */
   function test_FLG_04_erc20EntryLimit() public {
     AHV2Order memory order = _manyEntries(256);
@@ -216,10 +221,11 @@ contract FlagsTest is SettlementBase {
   }
 
   /**
-   * FLG-05 — at most 64 hooks, and the bits of the last hook select its calls
-   * @dev 65 hooks are refused with their length. Of 64 hooks of one mock, with the index in the
-   * data of each, only bits 63 and 127 are set: one before call and one after call, both of
-   * index 63.
+   * FLG-05 — an order has at most 64 hooks, and the bits of the last hook select its calls
+   * @dev The hub refuses 65 hooks and reports their length. The test uses 64 hooks of one mock, and
+   * the data of each hook is its index.
+   * @dev Only bits 63 and 127 are set. One bit selects a before call and the other bit selects an
+   * after call, both of index 63.
    */
   function test_FLG_05_hookLimit() public {
     AHV2Order memory order = _openAhv2Order(
@@ -247,10 +253,11 @@ contract FlagsTest is SettlementBase {
   }
 
   /**
-   * FLG-06 — the bits of an absent hook and bits 128..247 are ignored
-   * @dev One hook. Bits 1 and 65 and every bit from 128 to 247 are set and the hook receives no
-   * call. With only bit 64 set it receives an after call with an empty before result although it
-   * is configured to return one.
+   * FLG-06 — the hub ignores the bits of an absent hook and bits 128..247
+   * @dev The order has one hook. In the first settlement, bits 1 and 65 and every bit from 128 to
+   * 247 are set, and the hook receives no call.
+   * @dev In the second settlement, only bit 64 is set. The hook then receives an after call with an
+   * empty before result, although the mock returns a before result.
    */
   function test_FLG_06_ignoredBits() public {
     HookMock spy = new HookMock();
@@ -272,8 +279,8 @@ contract FlagsTest is SettlementBase {
 
   /**
    * FLG-07 — the order hash covers the flags
-   * @dev A relayer submits an order signed by the owner. With a hook bit flipped after signing the
-   * signature is refused, and the order as signed settles.
+   * @dev A relayer submits an order that the owner signed. When a hook bit flips after signing,
+   * the hub refuses the signature. The order as signed settles.
    */
   function test_FLG_07_orderHashCoversTheFlags() public {
     AHV2Order memory order = _openAhv2Order(
@@ -316,10 +323,11 @@ contract FlagsTest is SettlementBase {
 
   /**
    * FLG-FUZZ — the flags select the pull path of every entry and the calls of every hook
-   * @dev One to three entries of `token18` with amounts 1, 2 and 4 ether, so the sum of the Permit2
-   * allowance drawn identifies the entries that went through Permit2. Three hooks, each with its
-   * own mock. The flags combine the count, the drawn ignored bits and the two masks; the masks
-   * select calls only by their three lowest bits.
+   * @dev The order has one to three entries of `token18` with amounts 1, 2 and 4 ether, so the sum
+   * that the hub draws from the Permit2 allowance identifies the entries that went through Permit2.
+   * @dev The order has three hooks, each with its own mock. The flags combine the count, the
+   * ignored bits that the fuzzer draws and the two masks. The masks select calls only by their
+   * three lowest bits.
    */
   function testFuzz_FLG_FUZZ_flagsSelectPathsAndCalls(FlagsFuzz memory f) public {
     f.entryCount = uint8(bound(f.entryCount, 1, 3));
@@ -379,7 +387,7 @@ contract FlagsTest is SettlementBase {
   // Helpers
   // -------------------------------------------------------------------------------------------
 
-  /// @dev The details of one Permit2 batch entry drawn from the owner
+  /// @dev Details of one Permit2 batch entry that draws from the owner
   function _details(address token, address to, uint160 amount)
     private
     view
@@ -390,7 +398,8 @@ contract FlagsTest is SettlementBase {
     });
   }
 
-  /// @dev An open order of `token18` `A` and `token6` `B` with `count` Permit2 transfers
+  /// @dev Open order with an entry of `token18` `A`, an entry of `token6` `B` and `count` Permit2
+  /// transfers
   function _order2(uint256 count) private view returns (AHV2Order memory order) {
     ERC20Allowance[] memory allowances = new ERC20Allowance[](2);
     allowances[0] = ERC20Allowance({token: token18, amount: A});
@@ -416,7 +425,7 @@ contract FlagsTest is SettlementBase {
     targets[2] = target2;
   }
 
-  /// @dev The solution sending the full amount of each entry of `order` to the first targets
+  /// @dev Solution that sends the full amount of each entry of `order` to the first targets
   function _solutionFor(AHV2Order memory order, address[] memory targets)
     private
     view
@@ -431,7 +440,7 @@ contract FlagsTest is SettlementBase {
     return _solution(used, amounts, new address[](0), vm.getBlockTimestamp() + 1 hours);
   }
 
-  /// @dev An owner-submitted order of `count` entries of one unit of `token18`
+  /// @dev Order that the owner submits, with `count` entries of one unit of `token18` each
   function _manyEntries(uint256 count) private view returns (AHV2Order memory) {
     ERC20Allowance[] memory allowances = new ERC20Allowance[](count);
     for (uint256 i = 0; i < count; i++) {
@@ -440,7 +449,7 @@ contract FlagsTest is SettlementBase {
     return _openAhv2Order(allowances, _noHooks(), _noCalls(), 0, vm.getBlockTimestamp() + 1 hours);
   }
 
-  /// @dev The solution of {_manyEntries}, sending every unit to `target0`
+  /// @dev Solution of {_manyEntries} that sends every unit to `target0`
   function _manySolution(uint256 count) private view returns (AHV2Solution memory) {
     address[] memory targets = new address[](count);
     uint160[] memory amounts = new uint160[](count);
@@ -451,7 +460,7 @@ contract FlagsTest is SettlementBase {
     return _solution(targets, amounts, new address[](0), vm.getBlockTimestamp() + 1 hours);
   }
 
-  /// @dev `count` entries of {hook}, the data of entry `i` being the encoding of `i`
+  /// @dev `count` entries of {hook}. The data of entry `i` is the encoding of `i`
   function _manyHooks(uint256 count) private view returns (HookParams[] memory hooks) {
     hooks = new HookParams[](count);
     for (uint256 i = 0; i < count; i++) {
@@ -459,7 +468,8 @@ contract FlagsTest is SettlementBase {
     }
   }
 
-  /// @dev Settles an owner-submitted order of `hooks` and nothing else, with the flags `flags`
+  /// @dev Settles an order that the owner submits. The order has `hooks`, the flags `flags` and
+  /// nothing else
   function _settleOwner(HookParams[] memory hooks, uint256 flags) private {
     AHV2Order memory order =
       _openAhv2Order(new ERC20Allowance[](0), hooks, _noCalls(), 0, vm.getBlockTimestamp());

@@ -16,13 +16,13 @@ import {TokenHelper} from 'ks-common-sc/src/libraries/token/TokenHelper.sol';
 import {EfficientHashLib} from 'solady/utils/EfficientHashLib.sol';
 
 /**
- * @notice One ERC20 transfer of an order: an amount of `token` that leaves the owner
+ * @notice One ERC20 transfer of an order. The transfer moves an amount of `token` from the owner.
  * @dev The order does not specify the target or the amount of the transfer. The
- * {AHV2Solution} specifies a target and an amount for each transfer, and the amount
- * transferred is at most `amount`.
+ * {AHV2Solution} specifies a target and an amount for each transfer. The amount of the transfer
+ * is at most `amount`.
  * @param token The ERC20 token
- * @param amount Largest amount the transfer sends in one settlement. Its type matches a Permit2
- * allowance.
+ * @param amount Largest amount that the transfer sends in one settlement. The type of `amount`
+ * matches the type of a Permit2 allowance.
  */
 struct ERC20Allowance {
   address token;
@@ -49,7 +49,7 @@ library ERC20AllowanceLib {
     }
   }
 
-  /// @dev EIP-712 hash of the array: its member hashes, concatenated and hashed
+  /// @dev EIP-712 hash of the array. The result is the hash of the concatenated member hashes.
   function hash(ERC20Allowance[] calldata allowances) internal pure returns (bytes32) {
     bytes32[] memory allowanceHashes = allowances.length.malloc();
     for (uint256 i = 0; i < allowances.length; i++) {
@@ -60,10 +60,12 @@ library ERC20AllowanceLib {
   }
 
   /// @dev Transfers `amounts[i]` of each allowance from `owner` to `targets[i]`. The first
-  /// `numPermit2Transfers` allowances move through the owner's Permit2 allowances at `permit2`,
-  /// and the rest move through the owner's allowances to this contract. Reverts above 255
-  /// allowances, when `numPermit2Transfers` exceeds the number of allowances, or when an amount
-  /// exceeds its allowance.
+  /// `numPermit2Transfers` allowances move through the owner's Permit2 allowances at `permit2`.
+  /// The other allowances move through the owner's allowances to this contract.
+  /// @dev Reverts in each of these cases:
+  /// - The number of allowances is above 255.
+  /// - `numPermit2Transfers` exceeds the number of allowances.
+  /// - An amount exceeds its allowance.
   function execute(
     ERC20Allowance[] calldata allowances,
     address owner,
@@ -79,8 +81,8 @@ library ERC20AllowanceLib {
       revert IKSAllowanceHubV2.TooManyPermit2Transfers(numPermit2Transfers, allowances.length);
     }
 
-    // The leading allowances move in one Permit2 call. The call is not made when
-    // `numPermit2Transfers` is zero.
+    // The first `numPermit2Transfers` allowances move in one Permit2 call. The function makes no
+    // call when `numPermit2Transfers` is zero.
     if (numPermit2Transfers > 0) {
       IAllowanceTransfer.AllowanceTransferDetails[] memory details;
       bytes32[] memory buffer = numPermit2Transfers.malloc();
@@ -108,8 +110,8 @@ library ERC20AllowanceLib {
     }
   }
 
-  /// @dev The allowances as transfers, each paired with `targets[i]` and `amounts[i]`; reverts
-  /// unless there is one target and one amount for each allowance
+  /// @dev Converts the allowances into transfers. Each transfer has `targets[i]` and
+  /// `amounts[i]`. Reverts unless there is one target and one amount for each allowance.
   function toTransfers(
     ERC20Allowance[] calldata allowances,
     address[] calldata targets,
@@ -151,8 +153,8 @@ library ERC20AllowanceLib {
     }
   }
 
-  /// @dev Converts the allowances into Permit2 signature-transfer details, each requesting
-  /// `amounts[i]` to `targets[i]`; reverts when an amount exceeds its allowance
+  /// @dev Converts the allowances into Permit2 signature transfer details. Each detail requests
+  /// `amounts[i]` for `targets[i]`. Reverts when an amount exceeds its allowance.
   function toSignatureTransferDetails(
     ERC20Allowance[] calldata allowances,
     address[] calldata targets,

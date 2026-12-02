@@ -19,14 +19,17 @@ import {SolutionApprovalLib} from 'src/types/SolutionApproval.sol';
 /**
  * @title SchemaAuditTest
  * @notice T712-SCHEMA — every typehash against the `encodeType` its own struct declares
- * @dev The struct is the source of truth, and a production type string that drifts from it passes
- * every other case in the suite: the hub is self-consistent, and Permit2 derives its witness
- * typehash from the string the hub supplies, so the fork checks the hub against itself. These
- * schemas come from `forge bind-json`, which reads the struct declarations, so nothing here is a
- * transcription. Regenerate with `forge bind-json`; `foundry.toml` pins the file set under
- * `[bind_json]`, without which the output is not reproducible. The command is a fixed point, not
- * a single pass: the generated file is itself compiled, and imports the types it binds, so a type
- * added to the set appears only on the following run.
+ * @dev The struct is the source of truth. If a production type string differs from the struct, it
+ * still passes every other case in the suite. The hub is consistent with itself, and Permit2
+ * derives its witness typehash from the string that the hub supplies. Therefore the fork checks
+ * the hub against itself.
+ * @dev These schemas come from `forge bind-json`, which reads the struct declarations, so nothing
+ * here is a transcription.
+ * @dev Regenerate the schemas with `forge bind-json`. `foundry.toml` pins the file set under
+ * `[bind_json]`. Without this pin, the output is not reproducible.
+ * @dev One run of the command is not always enough. The generated file is itself compiled and
+ * imports the types that it binds, so a type that is added to the set appears only on the next
+ * run.
  */
 contract SchemaAuditTest is Test {
   /// T712-SCHEMA — each typehash equals the hash of the schema derived from its struct
@@ -73,8 +76,8 @@ contract SchemaAuditTest is Test {
 
   /**
    * T712-SCHEMA-PERMIT2 — the Permit2 stub plus the witness type string equals its struct schema
-   * @dev Permit2 completes its own stub with the string it is given and hashes the concatenation,
-   * so the two together must reproduce the schema `bind-json` derived from the struct.
+   * @dev Permit2 adds the string that it receives to its own stub and hashes the result. The stub
+   * and the string together must reproduce the schema that `bind-json` derived from the struct.
    */
   function test_T712_SCHEMA_PERMIT2_witnessTypeStringMatchesItsStruct() public pure {
     assertEq(
@@ -92,7 +95,8 @@ contract SchemaAuditTest is Test {
   /**
    * T712-SCHEMA — the typehashes of the order, solution and approval match their
    * written-out strings
-   * @dev The three type strings, written out here, against the production typehashes
+   * @dev Compares the three type strings, which this test writes out, with the production
+   * typehashes
    */
   // forgefmt: disable-next-item
   function test_T712_SCHEMA_typeStringsWrittenOut() public pure {

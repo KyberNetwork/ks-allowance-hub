@@ -11,7 +11,8 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
 /**
  * @title SettlementBase
- * @notice Contract base for the settlement test files: the helpers more than one of them uses
+ * @notice Base contract for the settlement test files. It holds the helpers that more than one file
+ * uses
  */
 abstract contract SettlementBase is SignerAuthenticatorBase {
   uint160 internal constant AMOUNT = 5 ether;
@@ -29,16 +30,16 @@ abstract contract SettlementBase is SignerAuthenticatorBase {
     return IERC20(token18).balanceOf(account);
   }
 
-  /// @dev Delegates `signer` and returns the authentication data of `order` for a submitter other
-  /// than the owner
+  /// @dev Delegates `signer` and returns the authentication data of `order` for a submitter
+  /// that is not the owner
   function _authOf(AHV2Order memory order) internal returns (bytes memory) {
     _delegateSignerThroughHub(signer);
     return _orderAuthData(order, signer, signerPk);
   }
 
   /**
-   * @dev An order owned by `orderOwner` with no transfers, no hooks and no calls, so it
-   * takes the owner path when `orderOwner` submits it
+   * @dev Order that `orderOwner` owns, with no transfers, no hooks and no calls. The order takes
+   * the owner path when `orderOwner` submits it
    */
   function _ownedOrder(address orderOwner) internal view returns (AHV2Order memory order) {
     order = _openAhv2Order(

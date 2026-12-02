@@ -21,13 +21,15 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
  * @title OrderSignatureTest
  * @notice `SIG-01..13`, `SIG-FUZZ` and `DISP-01..06` — the owner's signature over an order with
  * the zero authenticator, and the dispatch on `order.authenticator`
- * @dev A non-owner submitter of an order with the zero authenticator carries the owner's EIP-712
- * signature over the order, which spends `order.nonce` in the owner's namespace of the hub. The
- * Permit2 address and any other authenticator select the Permit2 signature flow and the delegated
- * flow respectively.
+ * @dev A submitter that is not the owner of an order with the zero authenticator carries the
+ * EIP-712 signature of the owner over the order. The signature spends `order.nonce` in the
+ * namespace of the owner in the hub.
+ * @dev The Permit2 address selects the Permit2 signature flow. Any other authenticator selects the
+ * delegated flow.
  */
 contract OrderSignatureTest is SettlementBase {
-  /// @dev Permit2 does not expose these in the vendored interface, so they are written out here
+  /// @dev The vendored Permit2 interface does not expose these selectors, so the test writes them
+  /// out
   bytes4 internal constant PERMIT2_INVALID_SIGNER = bytes4(keccak256('InvalidSigner()'));
   bytes4 internal constant PERMIT2_INVALID_SIGNATURE_LENGTH =
     bytes4(keccak256('InvalidSignatureLength()'));
@@ -84,9 +86,9 @@ contract OrderSignatureTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * SIG-01 — a relayer settles an order signed by the owner, which spends its nonce once
-   * @dev The nonce bit is read from the owner's namespace. The replay reverts with that namespace
-   * and nonce.
+   * SIG-01 — a relayer settles an order that the owner signed, and the order spends its nonce once
+   * @dev The test reads the nonce bit from the namespace of the owner. The replay reverts with that
+   * namespace and nonce.
    */
   function test_SIG_01_relayedSignedOrderSettlesAndSpendsItsNonce() public {
     AHV2Order memory order = _openAhv2Order(
@@ -119,8 +121,9 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-02 — an ERC-1271 owner is authenticated through its wallet
-   * @dev The nonce is spent in the namespace of the wallet. A signature of another key reverts.
+   * SIG-02 — the hub authenticates an ERC-1271 owner through its wallet
+   * @dev The hub spends the nonce in the namespace of the wallet. A signature of another key
+   * reverts.
    */
   function test_SIG_02_erc1271OwnerAuthenticatesThroughItsWallet() public {
     (address walletSigner, uint256 walletSignerKey) = makeAddrAndKey('wallet signer');
@@ -154,11 +157,12 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-03 — a signature that does not cover the order as submitted is refused
-   * @dev Each step is refused with `InvalidOrderSignature` and leaves the nonce it presented
-   * unspent: a wrong key, a signature over an order that differed in the exclusive caller, the
-   * nonce, the client data or the data of a call, and an empty signature. The last step is the control that the
-   * unsigned order settles with a correct signature.
+   * SIG-03 — the hub refuses a signature that does not cover the order as submitted
+   * @dev The hub refuses each step with `InvalidOrderSignature`, and the nonce that the step
+   * presents stays unspent.
+   * @dev The steps use a wrong key, a signature over an order that differed in the exclusive
+   * caller, the nonce, the client data or the data of a call, and an empty signature. In the last
+   * step, the control, the order settles with a correct signature.
    */
   function test_SIG_03_signatureNotCoveringTheOrderIsRefused() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -218,8 +222,8 @@ contract OrderSignatureTest is SettlementBase {
 
   /**
    * SIG-04 — the owner submits an order with the zero authenticator and nonce 0
-   * @dev Nonce 0 is not spent, so the same call settles again, and the nonce word of the owner
-   * is unchanged.
+   * @dev The hub does not spend nonce 0, so the same call settles again. The nonce word of the
+   * owner does not change.
    */
   function test_SIG_04_ownerSubmitsWithZeroNonceAndSpendsNothing() public {
     AHV2Order memory order = _ownerOrder(0);
@@ -240,10 +244,11 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-05 — the order signature does not bind the solution, and a non-zero approver does
-   * @dev With the sentinel approver, two orders carrying the same call are settled with solutions
-   * that differ in their solver data and no approval; each spends its own nonce. With a named
-   * approver, an empty approval is refused.
+   * SIG-05 — the order signature does not cover the solution, but the approval of a non-zero
+   * approver covers it
+   * @dev With the sentinel approver, the test settles two orders that have the same call. The
+   * solutions differ in their solver data and carry no approval. Each order spends its own nonce.
+   * @dev With a named approver, the hub refuses an empty approval.
    */
   function test_SIG_05_solutionIsFreeWithSentinelApproverAndBoundByANamedOne() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -289,9 +294,9 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-06 — a nonce already spent in the owner's namespace refuses the order
-   * @dev The first step spends nonce 8 with `revokeNonce` of the owner, the second spends nonce 9
-   * with a relayed delegation signed by the owner.
+   * SIG-06 — the hub refuses an order whose nonce is already spent in the namespace of the owner
+   * @dev The first step spends nonce 8 with `revokeNonce` of the owner. The second step spends
+   * nonce 9 with a relayed delegation that the owner signed.
    */
   function test_SIG_06_nonceSpentByRevocationOrDelegationRefusesTheOrder() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -325,9 +330,10 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-07 — only the exclusive caller may submit, and that is checked before the signature
-   * @dev A stranger with a valid signature and a stranger with an empty one are refused with the
-   * same error. The exclusive caller settles with the valid signature.
+   * SIG-07 — only the exclusive caller or the owner may submit the order, and the hub checks this
+   * before it checks the signature
+   * @dev The hub refuses a stranger with a valid signature and a stranger with an empty signature
+   * with the same error. The exclusive caller settles with the valid signature.
    */
   function test_SIG_07_exclusiveCallerIsCheckedBeforeTheSignature() public {
     AHV2Order memory order = _ahv2Order(
@@ -362,7 +368,7 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-08 — a spent nonce is refused before the signature is verified
+   * SIG-08 — the hub refuses a spent nonce before it verifies the signature
    * @dev The owner revokes nonce 8, and a relayer submits the order with a signature of another
    * key. The error is `NonceAlreadyUsed` and not `InvalidOrderSignature`.
    */
@@ -390,9 +396,10 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-09 — the exclusive caller is checked before the nonce
-   * @dev The order is pinned to the relayer and its nonce 9 is revoked. A stranger submitting it
-   * with an empty signature is refused with `NotExclusiveCallerOrOwner`.
+   * SIG-09 — the hub checks the exclusive caller before the nonce
+   * @dev The order names the relayer as the exclusive caller, and the owner revokes its nonce 9.
+   * The hub refuses a stranger that submits it with an empty signature, with
+   * `NotExclusiveCallerOrOwner`.
    */
   function test_SIG_09_exclusiveCallerIsCheckedBeforeTheNonce() public {
     AHV2Order memory order = _ahv2Order(
@@ -420,8 +427,10 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-10 — the owner settles an order with a non-zero nonce once, which spends that nonce
-   * @dev The bit is set in the namespace of the owner, and the second call reverts with it.
+   * SIG-10 — when the owner submits an order with a non-zero nonce, the order settles once and the
+   * hub spends that nonce
+   * @dev The hub sets the bit in the namespace of the owner, and the second call reverts with
+   * `NonceAlreadyUsed`.
    */
   function test_SIG_10_ownerNonZeroNonceIsSpentOnce() public {
     AHV2Order memory order = _ownerOrder(5);
@@ -444,7 +453,7 @@ contract OrderSignatureTest is SettlementBase {
 
   /**
    * SIG-11 — a nonce the owner revoked refuses the order of the owner
-   * @dev The revocation sets bit 5, and the owner call reverts with `NonceAlreadyUsed`.
+   * @dev The revocation sets bit 5, and the call of the owner reverts with `NonceAlreadyUsed`.
    */
   function test_SIG_11_ownerRevokedNonceRefusesTheOwner() public {
     AHV2Order memory order = _ownerOrder(5);
@@ -463,10 +472,12 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-12 — authentication data on the owner's own call is checked as the owner's signature
-   * @dev A single byte and a signature by another key revert with `InvalidOrderSignature` and leave
-   * the nonce unspent. The owner's signature settles the order and spends nonce 5, and a replay
-   * reverts with `NonceAlreadyUsed`.
+   * SIG-12 — when the owner submits the order with authentication data, the hub checks the data as
+   * the owner's signature
+   * @dev A single byte and a signature by another key revert with `InvalidOrderSignature`, and the
+   * nonce stays unspent.
+   * @dev The signature of the owner settles the order and spends nonce 5. A replay reverts with
+   * `NonceAlreadyUsed`.
    */
   function test_SIG_12_ownerAuthenticationDataIsChecked() public {
     AHV2Order memory order = _ownerOrder(5);
@@ -495,7 +506,8 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-13 — authentication data on the owner's own call spends the nonce before it is checked
+   * SIG-13 — when the owner submits the order with authentication data, the hub spends the nonce
+   * before it checks the data
    * @dev With nonce 5 revoked and one byte of data, the error is `NonceAlreadyUsed` and not
    * `InvalidOrderSignature`.
    */
@@ -516,8 +528,8 @@ contract OrderSignatureTest is SettlementBase {
 
   /**
    * SIG-FUZZ — any submitter settles a signed order for any nonce, amount and lifetime
-   * @dev The transfer is exact and exactly the order's nonce bit is set. The submitter is an
-   * account without code, so the prank and the hub's accounts are not involved.
+   * @dev The transfer is exact, and exactly the nonce bit of the order is set. The submitter is not
+   * the owner, is not the zero address, has no code, and is not a precompile address.
    */
   function testFuzz_SIG_FUZZ_relayedSignedOrderSettlesExactly(SignedOrderFuzz memory f) public {
     vm.assume(f.submitter != owner && f.submitter != address(0));
@@ -551,9 +563,10 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * SIG-FUZZ — the owner's own call spends a signed nonce, and an unsigned one unless zero
-   * @dev With the owner's signature the nonce bit is set for every nonce. With empty data it is set
-   * exactly for a non-zero nonce.
+   * SIG-FUZZ — when the owner submits the order, the hub spends the nonce if the order has a
+   * signature or the nonce is not zero
+   * @dev With the signature of the owner, the call sets the nonce bit for every nonce. With empty
+   * data, the call sets the bit exactly for a non-zero nonce.
    */
   function testFuzz_SIG_FUZZ_ownerNonce(OwnerNonceFuzz memory f) public {
     AHV2Order memory order = _ownerOrder(f.nonce);
@@ -577,7 +590,7 @@ contract OrderSignatureTest is SettlementBase {
   /**
    * DISP-01 — the Permit2 address as authenticator is never called, even when delegated
    * @dev The owner delegates Permit2 as an authenticator. The order still settles through the
-   * witness permit, and `authenticate` is not called on Permit2.
+   * witness permit. The hub does not call `authenticate` on Permit2.
    */
   function test_DISP_01_delegatedPermit2IsNotCalledAsAnAuthenticator() public {
     vm.prank(owner);
@@ -603,8 +616,9 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * DISP-02 — a delegated authenticator never reaches the signature transfers of Permit2
-   * @dev Neither the batch nor the single-token form of either transfer is called.
+   * DISP-02 — for an order with a delegated authenticator, the hub never calls a signature transfer
+   * of Permit2
+   * @dev The hub calls neither the batch form nor the single-token form of either transfer.
    */
   function test_DISP_02_delegatedAuthenticatorCallsNoPermit2SignatureTransfer() public {
     AHV2Order memory order = _openAhv2Order(
@@ -629,9 +643,10 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * DISP-03 — the Permit2 authenticator pulls with the signature, not the owner's allowance
-   * @dev The order sets the number of Permit2 transfers, which the Permit2 signature transfer flow
-   * ignores, and the owner's Permit2 allowance is unchanged.
+   * DISP-03 — with the Permit2 authenticator, the hub pulls the tokens with the owner's signature
+   * and not with the owner's allowance
+   * @dev The order sets the number of Permit2 transfers. The Permit2 signature transfer flow
+   * ignores this number, and the Permit2 allowance of the owner does not change.
    */
   function test_DISP_03_permit2FlowIgnoresPermit2Transfers() public {
     _grantPermit2Allowance(token18, 100 ether);
@@ -656,8 +671,8 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * DISP-04 — the owner is refused with an authenticator that was never delegated
-   * @dev `authenticate` is not called and nothing moves.
+   * DISP-04 — the hub refuses the owner when the authenticator was never delegated
+   * @dev The hub does not call `authenticate`, and no asset moves.
    */
   function test_DISP_04_ownerWithAnUndelegatedAuthenticatorIsRefused() public {
     AHV2Order memory order = _openAhv2Order(
@@ -686,8 +701,8 @@ contract OrderSignatureTest is SettlementBase {
 
   /**
    * DISP-05 — a relayer on the Permit2 signature transfer flow needs the witness signature
-   * @dev The plain permit signature is refused with `InvalidSigner` and an empty signature with
-   * `InvalidSignatureLength`, both by Permit2.
+   * @dev Permit2 refuses the plain permit signature with `InvalidSigner`, and refuses an empty
+   * signature with `InvalidSignatureLength`.
    */
   function test_DISP_05_permit2FlowRefusesPlainPermitAndEmptySignature() public {
     ERC20Allowance[] memory erc20s = _allowances(_tokenAllowance(AMOUNT));
@@ -711,11 +726,13 @@ contract OrderSignatureTest is SettlementBase {
   }
 
   /**
-   * DISP-06 — the exclusive caller is checked before the approval and the hooks, on every rail
-   * @dev Each order is pinned to the relayer, names an approver and carries a hook with the
-   * before flag. A stranger submits it with the credential valid for its rail and an empty
-   * approval, which is refused with `NotExclusiveCallerOrOwner`. The hook is not called and no nonce is
-   * spent in the namespace of the approver.
+   * DISP-06 — the hub checks the exclusive caller before the approval and the hooks, on every
+   * authorization path
+   * @dev Each order names the relayer as the exclusive caller, names an approver, and has a hook
+   * with the before flag.
+   * @dev A stranger submits the order with the credential that is valid for its path and an empty
+   * approval. The hub refuses the order with `NotExclusiveCallerOrOwner`. The hub does not call the
+   * hook, and spends no nonce in the namespace of the approver.
    */
   function test_DISP_06_exclusiveCallerIsCheckedBeforeApprovalAndHooks() public {
     vm.expectCall(address(hook), abi.encodeWithSelector(IAHV2Hook.beforeSettlement.selector), 0);
@@ -724,7 +741,8 @@ contract OrderSignatureTest is SettlementBase {
     _assertExclusiveCallerFirst(address(authenticator), 28);
   }
 
-  /// @dev Submits an order of the rail `railAuthenticator` as a stranger with its valid credential
+  /// @dev Submits an order with the authenticator `railAuthenticator` as a stranger, with the valid
+  /// credential of that path
   function _assertExclusiveCallerFirst(address railAuthenticator, uint256 nonce) internal {
     AHV2Order memory order = _ahv2Order(
       railAuthenticator,

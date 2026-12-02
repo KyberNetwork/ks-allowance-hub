@@ -6,8 +6,8 @@ pragma solidity ^0.8.0;
  * `target`
  * @dev In {IKSAllowanceHubV2-rescueTokens}, the entry is a transfer from the hub.
  * @param token The ERC721 contract
- * @param tokenId The token transferred
- * @param target Account the token is transferred to
+ * @param tokenId ID of the token that the transfer sends
+ * @param target Account that receives the token
  */
 struct ERC721Transfer {
   address token;

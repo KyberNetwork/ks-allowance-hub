@@ -15,11 +15,11 @@ import {
 
 /**
  * @title SignerAuthenticatorMock
- * @notice Test authenticator that accepts an order signed by an address the order's owner has
- * approved
- * @dev Signatures are verified over EIP-712 digests under this contract's domain. An order spends
- * `order.nonce` in the signer's address namespace, and a signed update spends `nonce` in the
- * owner's address namespace.
+ * @notice Test authenticator that accepts an order that an address signs when the owner of the
+ * order approved that address
+ * @dev The mock verifies signatures over EIP-712 digests in the domain of this contract.
+ * @dev An order spends `order.nonce` in the namespace of the signer. A signed update spends `nonce`
+ * in the namespace of the owner.
  */
 contract SignerAuthenticatorMock is IAHV2Authenticator, EIP712Nonce {
   bytes32 internal constant SIGNER_UPDATE_TYPEHASH =
@@ -37,7 +37,7 @@ contract SignerAuthenticatorMock is IAHV2Authenticator, EIP712Nonce {
   /// @notice The signer's signature over the order is not valid
   error InvalidOrderSignature();
 
-  /// @notice The owner has not approved the signer, or has revoked it
+  /// @notice The owner did not approve the signer, or revoked the approval
   error SignerNotApproved(address owner, address signer);
 
   /// @notice Emitted when `owner` approves or revokes `signer`
@@ -48,7 +48,7 @@ contract SignerAuthenticatorMock is IAHV2Authenticator, EIP712Nonce {
 
   address internal immutable HUB;
 
-  /// @param hub The only address whose authentication requests this one answers
+  /// @param hub The only address whose authentication requests this contract accepts
   constructor(address hub) EIP712('AHV2 Signer Authenticator Mock', '1') {
     HUB = hub;
   }
@@ -63,7 +63,7 @@ contract SignerAuthenticatorMock is IAHV2Authenticator, EIP712Nonce {
 
   /**
    * @inheritdoc IAHV2Authenticator
-   * @dev `data` is `abi.encode(address signer)`, which is approved
+   * @dev `data` is `abi.encode(address signer)`. The mock approves this signer
    */
   function initAuthentication(address owner, bytes calldata data) external onlyHub {
     _updateSigner(owner, abi.decode(data, (address)), true);
@@ -71,8 +71,8 @@ contract SignerAuthenticatorMock is IAHV2Authenticator, EIP712Nonce {
 
   /**
    * @inheritdoc IAHV2Authenticator
-   * @dev `data` is `abi.encode(address signer, bool approved)`. When the caller is not `owner`,
-   * `signature` must be the owner's signature over
+   * @dev `data` is `abi.encode(address signer, bool approved)`.
+   * @dev When the caller is not `owner`, `signature` must be the owner's signature over
    * `SignerUpdate(address owner,bytes data,uint256 nonce,uint256 deadline)`, and `nonce` is spent
    * in the owner's namespace. When the caller is `owner`, `signature` is not read.
    */
@@ -111,14 +111,14 @@ contract SignerAuthenticatorMock is IAHV2Authenticator, EIP712Nonce {
     _authenticate(order.owner, order.nonce, orderHash, data);
   }
 
-  /// @dev Records the owner's decision about one signer
+  /// @dev Records the decision of the owner about one signer
   function _updateSigner(address owner, address signer, bool approved) private {
     approvedSigners[owner][signer] = approved;
     emit UpdateSigner(owner, signer, approved);
   }
 
-  /// @dev Checks that the signer in `data` is approved for `owner` and signed the order with hash
-  /// `orderHash`, and spends `nonce` in the signer's namespace
+  /// @dev Checks that `owner` approved the signer in `data` and that the signer signed the order
+  /// with hash `orderHash`. Spends `nonce` in the namespace of the signer.
   function _authenticate(address owner, uint256 nonce, bytes32 orderHash, bytes calldata data)
     private
   {

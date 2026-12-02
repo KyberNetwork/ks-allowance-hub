@@ -24,21 +24,23 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
 /**
  * @title ManagementTest
- * @notice `MGMT-01..11` and `DOM-01`: constructor wiring, both EIP-712 domains, ERC-165, the role
+ * @notice `MGMT-01..11` and `DOM-01` — constructor wiring, both EIP-712 domains, ERC-165, the role
  * admin surface, ownership and the rescue path.
- * @dev Every role hash, interface id and domain field on the expected side of an assertion is
- * written out here rather than imported, so the suite disagrees with the hub whenever the hub is
- * wrong. Interface ids are rebuilt by xor-ing selectors transcribed from the interface source.
+ * @dev This file writes out every role hash, interface id and domain field on the expected side of
+ * an assertion and does not import them. The suite then disagrees with the hub whenever the hub is
+ * wrong.
+ * @dev The test rebuilds the interface ids with a XOR of selectors that it transcribes from the
+ * interface source.
  */
 contract ManagementTest is SignerAuthenticatorBase {
-  // Role hashes, written out rather than imported
+  // Role hashes, written out and not imported
   bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
   bytes32 internal constant GUARDIAN_ROLE = keccak256('GUARDIAN_ROLE');
   bytes32 internal constant RESCUER_ROLE = keccak256('RESCUER_ROLE');
   bytes32 internal constant ADMIN_ROLE = bytes32(0);
   bytes32 internal constant TEST_ROLE = keccak256('TEST_ROLE');
 
-  /// @dev The sentinel {TokenHelper} treats as native, written out
+  /// @dev The sentinel that {TokenHelper} treats as native. The address is written out.
   address internal constant NATIVE = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
 
   uint256 internal constant STRANDED_NFT_ID = 77;
@@ -48,10 +50,11 @@ contract ManagementTest is SignerAuthenticatorBase {
   // -----------------------------------------------------------------------------------------------
 
   /**
-   * DOM-01 — the hub and the authenticator sign under domains of their own, each scoped to the chain
-   * @dev The separator in use is observed through the signatures it accepts: one made for the
-   * current chain is refused once the chain id has moved, and one made for the new chain is
-   * accepted. The fields the hub's domain publishes are `MGMT-02`.
+   * DOM-01 — the hub and the authenticator each sign under their own domain, scoped to the chain
+   * @dev The test observes the separator through the signatures that the contract accepts. After
+   * the chain id changes, the contract refuses a signature made for the previous chain and
+   * accepts a signature made for the new chain.
+   * @dev `MGMT-02` covers the fields that the domain of the hub publishes.
    */
   function test_DOM_01_bothDomainsAreChainScoped() public {
     assertTrue(_hubDomain() != _authenticatorDomain(), 'the two domains are not the same');
@@ -85,8 +88,8 @@ contract ManagementTest is SignerAuthenticatorBase {
 
   /// MGMT-01 — the constructor grants the initial roles, sets the owner and emits one event
   function test_MGMT_01_constructorWiring() public {
-    // `permit2` is an internal immutable with no getter, so the constructor argument is only
-    // observable through the entry points that use it, which the AUTH-* cases exercise
+    // `permit2` is an internal immutable with no getter. A test can observe the constructor
+    // argument only through the Permit2 path of `settleOrder`, and the AUTH-* cases exercise it.
     assertTrue(hub.hasRole(CALLEE_ROLE, address(callee)), 'callee whitelisted');
     assertTrue(hub.hasRole(CALLEE_ROLE, address(callee2)), 'second callee whitelisted');
     assertTrue(hub.hasRole(GUARDIAN_ROLE, guardian), 'guardian');
@@ -100,7 +103,7 @@ contract ManagementTest is SignerAuthenticatorBase {
     assertEq(hub.roleRevokers(CALLEE_ROLE), GUARDIAN_ROLE, 'guardians may drop a callee');
     assertEq(hub.roleRevokers(GUARDIAN_ROLE), ADMIN_ROLE, 'an unset revoker reads as the admin');
 
-    // The construction event is only observable on a fresh deployment
+    // A test can observe the construction event only on a fresh deployment
     vm.recordLogs();
     new KSAllowanceHubV2(
       admin,
@@ -128,7 +131,7 @@ contract ManagementTest is SignerAuthenticatorBase {
 
   /**
    * MGMT-02 — `eip712Domain()` returns the hub's name, version, chain id and address, no salt
-   * @dev The order signatures are made under this domain.
+   * @dev The order signatures use this domain.
    */
   function test_MGMT_02_eip712Domain() public view {
     (
@@ -152,7 +155,7 @@ contract ManagementTest is SignerAuthenticatorBase {
 
   /**
    * MGMT-03 — `supportsInterface` accepts the ERC-165 and AccessControl ids, not the admin rules
-   * @dev The interface ids are rebuilt from hand-written selectors.
+   * @dev The test rebuilds the interface ids from selectors that it writes out by hand.
    */
   function test_MGMT_03_supportsInterface() public view {
     bytes4 erc165 = bytes4(keccak256('supportsInterface(bytes4)'));
@@ -172,7 +175,7 @@ contract ManagementTest is SignerAuthenticatorBase {
       ^ bytes4(keccak256('rollbackDefaultAdminDelay()'))
       ^ bytes4(keccak256('defaultAdminDelayIncreaseWait()'));
 
-    // The published ids, as a second opinion on the selector lists above
+    // The published ids, which check the selector lists above
     assertEq(erc165, bytes4(0x01ffc9a7), 'ERC-165 id');
     assertEq(accessControl, bytes4(0x7965db0b), 'IAccessControl id');
     assertEq(adminRules, bytes4(0x31498786), 'IAccessControlDefaultAdminRules id');
@@ -189,7 +192,8 @@ contract ManagementTest is SignerAuthenticatorBase {
   // MGMT-05..07 — the role admin surface and ownership
   // -----------------------------------------------------------------------------------------------
 
-  /// MGMT-05 — no self-revoker and no revoker for the admin role; anything else is recorded
+  /// MGMT-05 — a role cannot be its own revoker and the admin role has no revoker, but any other
+  /// revoker is recorded
   function test_MGMT_05_setRoleRevoker() public {
     vm.prank(admin);
     vm.expectRevert(IManagementSimple.SelfRoleRevokerNotAllowed.selector);
@@ -211,7 +215,8 @@ contract ManagementTest is SignerAuthenticatorBase {
     assertEq(hub.roleRevokers(TEST_ROLE), GUARDIAN_ROLE, 'revoker recorded');
   }
 
-  /// MGMT-06 — `revokeRole` by a stranger reverts with both accepted roles, the admin may revoke
+  /// MGMT-06 — `revokeRole` from a stranger reverts with both roles that may revoke, and the admin
+  /// can revoke
   function test_MGMT_06_revokeRoleNeedsRevokerOrAdmin() public {
     bytes32[] memory neededRoles = new bytes32[](2);
     neededRoles[0] = GUARDIAN_ROLE; // the nominated revoker
@@ -225,14 +230,14 @@ contract ManagementTest is SignerAuthenticatorBase {
 
     assertTrue(hub.hasRole(CALLEE_ROLE, address(callee)), 'role intact after the refusal');
 
-    // the role's admin is the second of the two accepted callers
+    // The admin of the role is the second of the two accepted callers
     vm.prank(admin);
     hub.revokeRole(CALLEE_ROLE, address(callee2));
 
     assertFalse(hub.hasRole(CALLEE_ROLE, address(callee2)), 'admin may revoke');
   }
 
-  /// MGMT-07 — the default admin role follows ownership, which moves in one step
+  /// MGMT-07 — the default admin role follows ownership, and ownership moves in one step
   function test_MGMT_07_transferOwnership() public {
     address newAdmin = makeAddr('newAdmin');
 
@@ -277,7 +282,7 @@ contract ManagementTest is SignerAuthenticatorBase {
   // MGMT-08..09 — the rescue path
   // -----------------------------------------------------------------------------------------------
 
-  /// MGMT-08a — each ERC20 transfer goes to its target; a zero amount sends the whole balance, and
+  /// MGMT-08a — each ERC20 transfer goes to its target, a zero amount sends the whole balance, and
   /// the event reports the amount sent
   function test_MGMT_08a_rescueErc20s() public {
     deal(token18, address(hub), 3 ether);
@@ -302,10 +307,10 @@ contract ManagementTest is SignerAuthenticatorBase {
     assertEq(IERC20(token6).balanceOf(address(hub)), 400e6, 'the rest stays put');
   }
 
-  /// MGMT-08b — `rescueTokens` sends native balance under both native sentinels
+  /// MGMT-08b — `rescueTokens` sends the native balance for both native sentinels
   function test_MGMT_08b_rescueStrandedNative() public {
-    // The hub has no `receive`, so native can only be planted on it — by a coinbase payment, a
-    // selfdestruct, or the cheatcode standing in for either
+    // The hub has no `receive`. A coinbase payment or a selfdestruct can put native value on the
+    // hub. The cheatcode `vm.deal` has the same effect in the test.
     vm.deal(address(hub), 3 ether);
     uint256 recipientBefore = recipient.balance;
     uint256 solverBefore = solver.balance;
@@ -347,7 +352,8 @@ contract ManagementTest is SignerAuthenticatorBase {
 
     ERC20Transfer[] memory toZero = new ERC20Transfer[](1);
     toZero[0] = ERC20Transfer({token: token18, target: address(0), amount: 1 ether});
-    // TokenHelper wraps the token's refusal as ERC-7751 describes, reporting the call that failed
+    // TokenHelper wraps the refusal of the token as ERC-7751 describes. The wrapped error reports
+    // the call that failed.
     vm.prank(rescuer);
     vm.expectRevert(
       abi.encodeWithSelector(
@@ -360,20 +366,20 @@ contract ManagementTest is SignerAuthenticatorBase {
     );
     hub.rescueTokens(toZero, new ERC721Transfer[](0));
 
-    // the default admin is the other accepted caller
+    // The default admin is the other accepted caller
     vm.prank(admin);
     hub.rescueTokens(erc20s, new ERC721Transfer[](0));
     assertEq(IERC20(token18).balanceOf(recipient), 1 ether, 'the admin rescued');
   }
 
   /**
-   * MGMT-09 — an NFT sent to the hub by `transferFrom` is recovered by `rescueTokens`
-   * @dev An NFT can only be stranded by an unsafe transfer, since the hub has no hook.
+   * MGMT-09 — `rescueTokens` recovers an NFT that `transferFrom` sent to the hub
+   * @dev Only an unsafe transfer can strand an NFT, because the hub has no `onERC721Received`.
    */
   function test_MGMT_09_rescueErc721s() public {
     nft.mint(owner, STRANDED_NFT_ID);
 
-    // `safeTransferFrom` would revert on the hub: it implements no `onERC721Received`
+    // `safeTransferFrom` reverts on the hub, because the hub implements no `onERC721Received`
     vm.prank(owner);
     nft.transferFrom(owner, address(hub), STRANDED_NFT_ID);
     assertEq(nft.ownerOf(STRANDED_NFT_ID), address(hub), 'stranded');
@@ -395,7 +401,7 @@ contract ManagementTest is SignerAuthenticatorBase {
   // MGMT-11 — grantRole
   // -----------------------------------------------------------------------------------------------
 
-  /// MGMT-11 — an ordinary role is granted by its admin
+  /// MGMT-11 — the admin of an ordinary role can grant it
   function test_MGMT_11_grantRole() public {
     vm.expectEmit(true, true, true, true, address(hub));
     emit IAccessControl.RoleGranted(CALLEE_ROLE, relayer, admin);

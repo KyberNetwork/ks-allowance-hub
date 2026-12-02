@@ -34,7 +34,8 @@ contract AddWhitelistedCalleesV2Script is BaseScript {
       mstore(grants, count)
     }
 
-    // The hub's multicall delegates each grant to itself, so they all go in one transaction
+    // The multicall of the hub delegates each grant to the hub. Therefore all grants go in one
+    // transaction
     IMulticall(allowanceHubV2).multicall(grants);
   }
 }

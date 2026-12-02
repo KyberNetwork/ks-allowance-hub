@@ -18,37 +18,39 @@ import {ISignatureTransfer} from 'ks-common-sc/src/interfaces/ISignatureTransfer
 import {EfficientHashLib} from 'solady/utils/EfficientHashLib.sol';
 
 /**
- * @notice An owner's order to transfer assets and call callees, settled with data a solver
+ * @notice An owner's order to transfer assets and call callees, settled with data that a solver
  * chooses
- * @dev An {AHV2Solution} supplies the targets of the order's transfers, the amounts of its ERC20
- * transfers and the solver data of its calls. The hooks constrain the result of the solution.
- * When `solutionApprover` is set, it must approve the solution.
- * @param owner Account the assets are transferred from
- * @param authenticator How the order is authorized. The zero address requires the owner's EIP-712
- * signature over the order, unless the owner submits the order without one. The Permit2 address
- * requires the owner's Permit2 signature. Any other address is an {IAHV2Authenticator} the owner
- * delegated, called for every submitter.
- * @param exclusiveCaller Account that may submit the order besides the owner; the zero address
- * allows any account
- * @param erc20Allowances ERC20 transfers from the owner. Each goes to the target and in the amount
- * the solution specifies for it, at most the entry's `amount`. Outside the Permit2 signature
- * transfer flow, an order has at most 255 of them.
- * @param erc721Approvals ERC721 transfers, each sent from the owner to the target the solution
- * specifies for it
- * @param hooks At most 64 hooks, called before the assets move and after the calls
- * @param calls Callee calls fixed by the owner, each run with the solution's `callValues` and
- * `solverData` entries
- * @param flags The high byte is the number of leading `erc20Allowances` drawn from the owner's
- * Permit2 allowance. The rest are drawn from the owner's allowance to the hub. The number is at
- * most the number of entries, and the Permit2 signature transfer flow neither uses nor checks it.
- * Bits `j` and `64 + j` select {IAHV2Hook-beforeSettlement} and {IAHV2Hook-afterSettlement} for
- * hook `j`. Other bits are ignored.
- * @param solutionApprover Account whose signature the solution requires; the zero address requires
- * none
- * @param nonce When `authenticator` is the zero address, the hub spends it in the owner's
- * namespace, except when the owner calls with empty authentication data and the nonce is zero.
- * When `authenticator` is the Permit2 address, it is the Permit2 nonce. Otherwise the
- * authenticator spends it.
+ * @dev An {AHV2Solution} supplies the targets of the transfers of the order, the amounts of its
+ * ERC20 transfers and the solver data of its calls. The hooks limit the result of the solution.
+ * When `solutionApprover` is set, the `solutionApprover` must approve the solution.
+ * @param owner Account from which the hub transfers the assets
+ * @param authenticator Method of authorization for the order. The zero address requires the
+ * owner's EIP-712 signature over the order. The owner may submit the order without a signature
+ * instead. The Permit2 address requires the owner's Permit2 signature. Any other address is an
+ * {IAHV2Authenticator} that the owner delegated. The hub calls the authenticator for every
+ * submitter.
+ * @param exclusiveCaller Account other than the owner that may submit the order. The zero address
+ * allows any account to submit the order.
+ * @param erc20Allowances ERC20 transfers from the owner. The solution specifies the target and the
+ * amount of each transfer. The amount is at most the `amount` of the entry. Outside the Permit2
+ * signature transfer flow, an order has at most 255 entries.
+ * @param erc721Approvals ERC721 transfers from the owner. The solution specifies the target of
+ * each transfer.
+ * @param hooks At most 64 hooks. The hub calls the hooks before the assets move and after the
+ * calls.
+ * @param calls Calls to callees that the owner fixes. The hub runs each call with the entries of
+ * `callValues` and `solverData` in the solution.
+ * @param flags The high byte is the number of leading `erc20Allowances` that the hub draws from
+ * the owner's Permit2 allowance. The hub draws the other entries from the owner's allowance to the
+ * hub. The number is at most the number of entries. The Permit2 signature transfer flow does not
+ * use or check the number. Bits `j` and `64 + j` select {IAHV2Hook-beforeSettlement} and
+ * {IAHV2Hook-afterSettlement} for hook `j`. The hub ignores the other bits.
+ * @param solutionApprover Account whose signature the solution requires. The zero address requires
+ * no signature.
+ * @param nonce When `authenticator` is the zero address, the hub spends the nonce in the owner's
+ * namespace. The hub spends no nonce when the owner calls with empty authentication data and the
+ * nonce is zero. When `authenticator` is the Permit2 address, the nonce is the Permit2 nonce.
+ * Otherwise the authenticator spends the nonce.
  * @param expiration Last timestamp at which the order may settle
  * @param clientData Data for off-chain clients, emitted in {IKSAllowanceHubV2-SettleOrder}
  */
@@ -68,11 +70,11 @@ struct AHV2Order {
 }
 
 /**
- * @notice The struct Permit2 hashes for a permit that also covers an order
- * @param permitted Tokens and amounts the permit covers
- * @param spender Account that may transfer them
+ * @notice The struct that Permit2 hashes for a permit that also covers an order
+ * @param permitted Tokens and amounts that the permit covers
+ * @param spender Account that may transfer the tokens
  * @param nonce Permit2 nonce
- * @param deadline Last timestamp at which the permit may be used
+ * @param deadline Last timestamp at which the spender may use the permit
  * @param order The order
  */
 struct PermitBatchWitnessTransferFrom {
@@ -141,9 +143,9 @@ library AHV2OrderLib {
   }
 
   /**
-   * @dev Transfers the order's ERC20 tokens as `solution` specifies, through a Permit2 signature
-   * transfer at `permit2`. `signature` is the owner's signature over the permit. When the caller
-   * is not the owner, the permit also covers the order that has hash `orderHash`.
+   * @dev Transfers the ERC20 tokens of the order, as `solution` specifies, with a Permit2
+   * signature transfer at `permit2`. `signature` is the owner's signature over the permit. When
+   * the caller is not the owner, the permit also covers the order with hash `orderHash`.
    */
   function executeSignatureTransfer(
     AHV2Order calldata order,
@@ -168,8 +170,8 @@ library AHV2OrderLib {
   }
 
   /// @dev Calls `beforeSettlement` on each hook whose bit is set in `order.flags`. Returns the
-  /// results in hook order, with an empty result for each other hook. Reverts when the order
-  /// has more than 64 hooks.
+  /// results in hook order. Each hook whose bit is not set has an empty result. Reverts when the
+  /// order has more than 64 hooks.
   function beforeSettlement(
     AHV2Order calldata order,
     bytes32 orderHash,
@@ -192,8 +194,8 @@ library AHV2OrderLib {
     }
   }
 
-  /// @dev Calls `afterSettlement` on each hook whose bit is set in `order.flags`, passing the
-  /// result of that hook's `beforeSettlement`
+  /// @dev Calls `afterSettlement` on each hook whose bit is set in `order.flags`. The call passes
+  /// the result of the `beforeSettlement` of that hook.
   function afterSettlement(
     AHV2Order calldata order,
     bytes32 orderHash,

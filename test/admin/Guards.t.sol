@@ -19,10 +19,11 @@ import {IAccessControl} from 'openzeppelin-contracts/contracts/access/IAccessCon
 import {Pausable} from 'openzeppelin-contracts/contracts/utils/Pausable.sol';
 
 /**
- * @notice Authenticator that only records, so `updateDelegation` can be exercised alone.
- * @dev One counter per entry point. A single counter shared between `initAuthentication` and
- * `updateAuthentication` could not say which of the two a delegation reached, so an assertion on it
- * would hold either way and prove nothing.
+ * @notice Authenticator that only records its calls, so a test can exercise `updateDelegation`
+ * alone
+ * @dev The stub has one counter for each entry point. One counter for both `initAuthentication`
+ * and `updateAuthentication` cannot show which of the two a delegation reached. An assertion on
+ * that counter holds in both cases and proves nothing.
  */
 contract AHV2AuthenticatorStub is IAHV2Authenticator {
   bytes public lastInitData;
@@ -49,18 +50,19 @@ contract AHV2AuthenticatorStub is IAHV2Authenticator {
 
 /**
  * @notice `GUARD-01..06`, `GATE-01..02` — pause, expiration and native spend.
- * @dev Role identifiers are written out rather than imported, so a changed production constant
- * cannot agree with the expectation undetected.
+ * @dev The test writes out the role identifiers and does not import them. If a production
+ * constant changes, the expectation no longer agrees with the constant and the test fails.
  *
- * The native-spend boundary is derived from {NativeSpendGuard}: the modifier compares
- * `balance + msg.value` against a `balanceBefore` that already contains `msg.value`, which
- * reduces to "revert iff the call spent strictly more than the value it was sent". Reaching the
- * over-spend step therefore needs the hub to hold native of its own beforehand, or there is
- * nothing left to over-spend.
+ * The native-spend boundary comes from {NativeSpendGuard}. The modifier compares
+ * `balance + msg.value` with a `balanceBefore` that already contains `msg.value`. The modifier
+ * reverts if and only if the call spent more than the value that the call received. To reach the
+ * over-spend step, the hub must hold native value of its own before the call. If it does not,
+ * nothing remains to over-spend.
  *
- * `settleOrder` carries three modifiers and the inline delegation check. `GUARD-*` takes the
- * owner-submitted path, `GATE-01` takes the Permit2 path and `GATE-02` takes the guards neither of
- * those reaches. `NEST-03` of {NestingTest} observes `setSettlementContext`.
+ * `settleOrder` has three modifiers. It also has an inline expiration check and an inline
+ * delegation check. `GUARD-*` uses the path that the owner submits. `GATE-01` uses the Permit2
+ * path. `GATE-02` uses the guards that neither of those paths reaches. `NEST-03` of
+ * {NestingTest} observes `setSettlementContext`.
  */
 contract GuardsTest is SignerAuthenticatorBase {
   uint160 internal constant AMOUNT = 1 ether;
@@ -68,7 +70,7 @@ contract GuardsTest is SignerAuthenticatorBase {
   bytes32 internal constant GUARDIAN = keccak256('GUARDIAN_ROLE');
   bytes32 internal constant DEFAULT_ADMIN = bytes32(0);
 
-  /// @dev The native balance the hub holds before a call, so `msg.value + 1` is payable
+  /// @dev The native balance that the hub holds before a call, so `msg.value + 1` is payable
   uint256 internal constant PREFUND = 1 ether;
   uint256 internal constant VALUE = 1 ether;
 
@@ -141,7 +143,7 @@ contract GuardsTest is SignerAuthenticatorBase {
     hub.pause();
     assertTrue(hub.paused(), 'the guardian may pause');
 
-    // The guardian's authority is one-way: lifting a pause is the admin's call
+    // The guardian can only pause. Only the admin can lift a pause.
     vm.prank(guardian);
     vm.expectRevert(
       abi.encodeWithSelector(
@@ -157,7 +159,7 @@ contract GuardsTest is SignerAuthenticatorBase {
   // GUARD — expiration
   // -----------------------------------------------------------------------------------------
 
-  /// GUARD-04 — the expiration block itself still settles; the one before it does not
+  /// GUARD-04 — an order settles at its expiration time, but not one second later
   function test_GUARD_04_expirationBoundaryOnTheOrderEntryPoints() public {
     uint256 t = vm.getBlockTimestamp();
 
@@ -165,8 +167,8 @@ contract GuardsTest is SignerAuthenticatorBase {
     _settleAtExpiration(t, true);
     _settleAtExpiration(t + 1, true);
 
-    // the Permit2 path carries the same expiration into the permit, so the hub's own
-    // modifier has to be the one that fires: a stale order must not reach Permit2 at all
+    // The Permit2 path passes the same expiration to the permit. The expiration check of the hub
+    // must be the check that fires, because a stale order must not reach Permit2.
     AHV2Order memory stale = _permit2Order(91, t - 1, _noCalls());
     bytes memory staleSig = _signPermit2Order(stale);
 
@@ -175,7 +177,7 @@ contract GuardsTest is SignerAuthenticatorBase {
     hub.settleOrder(stale, staleSig, _defaultSolution(stale), '');
   }
 
-  /// GUARD-05 — when both guards would fire, the pause wins, because it is the outer modifier
+  /// GUARD-05 — when both guards would fire, the pause wins, because it runs first
   function test_GUARD_05_pauseTakesPrecedenceOverTheExpiration() public {
     AHV2Order memory stale = _permit2Order(0, vm.getBlockTimestamp() - 1, _noCalls());
     AHV2Order memory ownerStale = _openOrder(0, vm.getBlockTimestamp() - 1);
@@ -199,7 +201,7 @@ contract GuardsTest is SignerAuthenticatorBase {
 
   /**
    * GUARD-06 — the calls may spend up to the value the order was sent with, and not one wei more
-   * @dev Each step splits the spend across two calls, so the guard compares their sum
+   * @dev Each step splits the spend across two calls, so the guard compares the sum of the calls
    */
   function test_GUARD_06_nativeSpendBoundary() public {
     _nativeSpendTransfer(VALUE - 1, true);
@@ -208,14 +210,14 @@ contract GuardsTest is SignerAuthenticatorBase {
   }
 
   // -----------------------------------------------------------------------------------------
-  // GATE-01 — the three modifiers on the Permit2 path of `settleOrder`
+  // GATE-01 — the three guards on the Permit2 path of `settleOrder`
   // -----------------------------------------------------------------------------------------
 
   /**
    * GATE-01 — the Permit2 path is pausable, expiration-checked and native-guarded
-   * @dev Three modifiers, one step each. The control at the top is what makes the three refusals
-   * evidence: the same shape of order settles when none of them fires, so each step differs from a
-   * settling order in exactly the one thing its modifier reads.
+   * @dev Three guards, one step each. The control at the top makes the three refusals valid
+   * evidence. An order of the same shape settles when no guard fires. Each step differs from a
+   * settling order in only the one thing that its guard reads.
    */
   function test_GATE_01_permit2EntryPointCarriesTheThreeModifiers() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -271,9 +273,9 @@ contract GuardsTest is SignerAuthenticatorBase {
 
   /**
    * GATE-02 — an undelegated authenticator and overspent native are refused by `settleOrder`
-   * @dev These are the guards no other case watches. One step each for the inline delegation
-   * check and for `guardNativeSpend` on `settleOrder`. Each step is written so that only its own
-   * guard can produce the result.
+   * @dev No other case watches these guards. One step covers the inline delegation check, and one
+   * step covers `guardNativeSpend` on `settleOrder`. In each step, only the guard of the step can
+   * produce the result.
    */
   function test_GATE_02_theUnwatchedGuards() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;

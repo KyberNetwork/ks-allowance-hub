@@ -32,15 +32,15 @@ import {ERC20Permit} from 'openzeppelin-contracts/contracts/token/ERC20/extensio
 /**
  * @title ForwarderTest
  * @notice `PF-01..06b`, `PF-08..09`, `PF-FUZZ`, `FWD-13`, `FWD-14`, `FWD-16..18`, `FWD-21..24` and
- * `FWD-PAUSE/VALUE/REENTRY`: the calls {IKSAllowanceHubV2-forwardCalls} relays through Multicall3
- * that carry their own authorisation, the `allowFailure` flag of each call, the calls their target
- * refuses and the checks it does not perform.
- * @dev Multicall3 makes a plain `call` per entry, so the observable oracle is never the return
- * value: it is the allowance, approval or nonce the target holds afterwards. Every digest here is
- * built from a type string written out in this file from EIP-2612, the DAI permit and the ERC-721
- * permit drafts, and every relayed call is assembled from a hand-written function signature — no
- * production constant, and in particular no production selector, appears on the expected side of
- * any assertion.
+ * `FWD-PAUSE/VALUE/REENTRY` — the calls that {IKSAllowanceHubV2-forwardCalls} relays through
+ * Multicall3 and that carry their own authorization, the `allowFailure` flag of each call, the
+ * calls that the target refuses, and the checks that the hub does not do.
+ * @dev Multicall3 makes a plain `call` for each entry, so the return value is never the oracle.
+ * The oracle is the allowance, approval or nonce that the target holds afterwards.
+ * @dev Every digest here comes from a type string that this file writes out from EIP-2612, the DAI
+ * permit and the ERC-721 permit drafts. Every relayed call comes from a hand-written function
+ * signature. No production constant and no production selector appears on the expected side of an
+ * assertion.
  */
 contract ForwarderTest is SignerAuthenticatorBase {
   // -----------------------------------------------------------------------------------------------
@@ -60,8 +60,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     'PermitSingle(PermitDetails details,address spender,uint256 sigDeadline)';
 
   // -----------------------------------------------------------------------------------------------
-  // Literal `permit` signatures. These six share one name across six interfaces, so a selector
-  // has to be identified by its argument list rather than taken from a function
+  // Literal `permit` signatures. These six have one name in six interfaces, so the argument list
+  // must identify a selector. A function cannot supply the selector.
   // -----------------------------------------------------------------------------------------------
 
   string internal constant S_EIP2612_PERMIT =
@@ -115,7 +115,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
   }
 
   // -----------------------------------------------------------------------------------------------
-  // PF-01..05 — one case per self-authorising `permit` shape that a token or Permit2 answers
+  // PF-01..05 — one case for each self-authorizing `permit` shape that a token or Permit2 accepts
   // -----------------------------------------------------------------------------------------------
 
   /// PF-01 — a relayed EIP-2612 permit sets the token allowance and spends the permit nonce
@@ -127,8 +127,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     data[0] =
       _erc2612PermitCall('Permit Token', address(permitToken), address(hub), value, 0, deadline);
 
-    // anyone may relay someone else's permit: the signature inside is the authorisation, and
-    // Multicall3, not the relayer, is the `msg.sender` the token sees
+    // Anyone can relay the permit of another account. The signature in the permit is the
+    // authorization. The `msg.sender` that the token sees is Multicall3 and not the relayer.
     vm.prank(relayer);
     IMulticall3.Result[] memory results =
       hub.forwardCalls(_call3s(_addresses(address(permitToken)), data, 0));
@@ -141,7 +141,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   /**
    * PF-02 — a relayed DAI-style permit sets the maximum allowance and spends the permit nonce
-   * @dev The `allowed` flag is all-or-nothing, not an amount.
+   * @dev The `allowed` flag sets the allowance to the maximum or to zero. It is not an amount.
    */
   function test_PF_02_daiStylePermitForwarded() public {
     _deployDai();
@@ -161,7 +161,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
     vm.prank(relayer);
     hub.forwardCalls(_call3s(_addresses(address(daiToken)), data, 0));
 
-    // DAI reads `allowed` as all-or-nothing rather than as an amount
+    // DAI uses `allowed` to set the allowance to the maximum or to zero, and not as an amount
     assertEq(daiToken.allowance(owner, address(hub)), type(uint256).max, 'allowance');
     assertEq(daiToken.nonces(owner), nonce + 1, 'nonce consumed');
   }
@@ -209,7 +209,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   /**
    * PF-05 — a relayed Permit2 batch `permit` sets the allowance, expiration and nonce
-   * @dev One of the two Permit2 overloads.
+   * @dev This case covers one of the two Permit2 overloads.
    */
   function test_PF_05_permit2BatchPermitForwarded() public {
     uint160 amount = 42 ether;
@@ -235,16 +235,18 @@ contract ForwarderTest is SignerAuthenticatorBase {
   }
 
   // -----------------------------------------------------------------------------------------------
-  // PF-06 — a relayed call carries no authority of its own
+  // PF-06 — a relayed call has no authority of its own
   // -----------------------------------------------------------------------------------------------
 
   /**
    * PF-06 — a relayed call that proves no authority is refused by its target
-   * @dev Multicall3 holds no allowance, role or asset, so a call relayed through it carries no
-   * authority beyond what its own payload proves. `transfer` moves Multicall3's own balance, which
-   * is zero, so the token refuses it; a payload too short to hold a selector reaches a target with
-   * no fallback and reverts without data. With `allowFailure` true the batch continues and the
-   * refusal is the call's result; with it false the batch reverts with Multicall3's own error.
+   * @dev Multicall3 holds no allowance, role or asset. A call that Multicall3 relays has no
+   * authority beyond what its own payload proves. `transfer` moves the balance of Multicall3,
+   * which is zero, so the token refuses the call.
+   * @dev A payload that is too short to hold a selector reaches a target with no fallback, and the
+   * call reverts without data.
+   * @dev If `allowFailure` is true, the batch continues and the refusal is the result of the call.
+   * If `allowFailure` is false, the batch reverts with the error of Multicall3.
    */
   function test_PF_06_relayedCallWithoutAuthorityIsRefusedByItsTarget() public {
     uint256 relayerBalance = permitToken.balanceOf(relayer);
@@ -259,7 +261,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
     hub.forwardCalls(_call3s(_addresses(address(permitToken)), data, 0));
     assertEq(permitToken.balanceOf(relayer), relayerBalance, 'the relayer gained nothing');
 
-    // with `allowFailure` true the same refusal is recorded as that entry's result
+    // With `allowFailure` true, the batch records the same refusal as the result of that entry
     vm.prank(relayer);
     IMulticall3.Result[] memory results =
       hub.forwardCalls(_call3s(_addresses(address(permitToken)), data, 1));
@@ -268,8 +270,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     assertEq(permitToken.balanceOf(relayer), relayerBalance, 'and the relayer still gained nothing');
     assertEq(permitToken.balanceOf(multicall3), 0, 'Multicall3 holds nothing');
 
-    // an empty payload, a payload shorter than a selector and a zero selector all reach a token
-    // with no fallback, which reverts without data
+    // An empty payload, a payload shorter than a selector and a zero selector all reach a token
+    // that has no fallback. The token reverts without data.
     bytes[] memory shapes = new bytes[](3);
     shapes[0] = '';
     shapes[1] = hex'010203';
@@ -290,7 +292,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
     }
   }
 
-  /// PF-06b — a relayed call that fails on its target unwinds the entries that already ran
+  /// PF-06b — a relayed call that fails on its target unwinds the entries that ran before it
   function test_PF_06b_failingTransferUnwindsTheBatch() public {
     uint256 value = 11 ether;
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -360,11 +362,12 @@ contract ForwarderTest is SignerAuthenticatorBase {
   // -----------------------------------------------------------------------------------------------
 
   /**
-   * PF-FUZZ — a batch settles exactly when every entry that fails has `allowFailure` true
-   * @dev Each entry is an EIP-2612 permit against the same token: a valid one carries the next
-   * sequential nonce, an invalid one is past its deadline and so consumes nothing, which keeps
-   * that sequence intact whichever entries are skipped. The token's own allowance and nonce
-   * counter are the oracle, never the call's return.
+   * PF-FUZZ — a batch settles if and only if every entry that fails has `allowFailure` true
+   * @dev Each entry is an EIP-2612 permit against the same token. A valid permit has the next
+   * sequential nonce. An invalid permit is past its deadline and consumes no nonce, so the sequence
+   * stays intact for any set of skipped entries.
+   * @dev The oracle is the allowance and the nonce counter of the token, and never the return value
+   * of the call.
    */
   function testFuzz_PF_FUZZ_allowFailureBits(PermitFuzz memory f) public {
     uint256 count = bound(f.entryCount, 1, 4);
@@ -393,7 +396,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
         data[i] = _erc2612PermitCall(
           'Permit Token', address(permitToken), address(hub), 1 ether, 0, expired
         );
-        // one failure that is not allowed reverts the whole batch
+        // One failure that is not allowed reverts the whole batch
         if ((f.allowFailure >> i) & 1 == 0) {
           bubbles = true;
         }
@@ -437,18 +440,20 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   // -----------------------------------------------------------------------------------------------
   // FWD-13, FWD-14, FWD-16 — a relayed `updateAuthentication`, and the authenticator calls that
-  // refuse Multicall3 as caller
+  // refuse Multicall3 as the caller
   // -----------------------------------------------------------------------------------------------
 
   /**
-   * FWD-13 — a relayed `updateAuthentication` approves a signer, on the authenticator's nonce
-   * @dev This is not a token permit: it is the owner's instruction to an authenticator specifying
-   * the signer that may sign for them, relayed so the approval and the order that uses it fit
-   * in one transaction. The authenticator owns the replay protection for it, so its nonce bitmap
-   * changes and the hub's does not: the hub only relays the call and spends nothing of its own. The
-   * relay reaches an authenticator the owner never delegated, and leaves it undelegated: the order
-   * entry points gate on the delegation, but `updateAuthentication` carries the owner's own
-   * signature, so the relay needs no such gate.
+   * FWD-13 — a relayed `updateAuthentication` approves a signer, on the nonce of the authenticator
+   * @dev This call is not a token permit. It is an instruction of the owner to an authenticator
+   * and specifies the signer that can sign for the owner. The relayer relays the call, so the
+   * approval and the order that uses it fit in one transaction.
+   * @dev The authenticator owns the replay protection for the call. Its nonce bitmap changes and
+   * the nonce bitmap of the hub does not, because the hub only relays the call and spends no nonce
+   * of its own.
+   * @dev The relay reaches an authenticator that the owner never delegated, and the authenticator
+   * stays undelegated. An order on the delegated path needs the delegation. `updateAuthentication`
+   * has the signature of the owner, so the relay needs no delegation.
    */
   function test_FWD_13_updateAuthenticationIsRelayedAndApprovesTheSigner() public {
     uint256 nonce = 300;
@@ -483,12 +488,14 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   /**
    * FWD-14 — a relayed `updateAuthentication` with an empty signature is refused for an owner
-   * @dev Multicall3 makes the call, so the `msg.sender` the authenticator sees is Multicall3, never
-   * the account that submitted the transaction. The authenticator's owner branch is
-   * therefore out of reach from here, and the empty signature that branch would have accepted is
-   * checked instead — and fails. This is the line that stops the hub being a trusted authenticator
-   * for anybody: if the authenticator took the hub's word for who the owner was, this call would
-   * approve a signer for `owner` on nothing but the say-so of whoever paid for the gas.
+   * @dev Multicall3 makes the call, so the authenticator sees Multicall3 as `msg.sender`. It never
+   * sees the account that submitted the transaction. The owner branch of the authenticator is
+   * therefore not reachable from here. The authenticator checks the empty signature, which the
+   * owner branch would accept, and the check fails.
+   * @dev The failed check prevents a relay through the hub from replacing the owner. If the
+   * authenticator accepted the hub as proof of the identity of the owner, this call would approve a
+   * signer for `owner` with no proof from the owner. Any account that pays for the gas could then
+   * submit it.
    */
   function test_FWD_14_emptySignatureIsRefusedEvenFromTheOwner() public {
     uint256 nonce = 301;
@@ -514,9 +521,9 @@ contract ForwarderTest is SignerAuthenticatorBase {
     );
     assertFalse(authenticator.approvedSigners(owner, recipient), 'nothing was approved');
 
-    // the same instruction, from the same account, directly at the authenticator: there the owner
-    // is `msg.sender` and the empty signature is accepted, so the refusal above is evidence about
-    // the hop through the relay rather than about the payload
+    // The same instruction from the same account, sent directly to the authenticator. There the
+    // owner is `msg.sender` and the authenticator accepts the empty signature. The refusal above
+    // therefore shows an effect of the relay and not of the payload.
     vm.prank(owner);
     authenticator.updateAuthentication(
       owner, _approveSigner(recipient), nonce, deadline, noSignature
@@ -526,7 +533,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     );
   }
 
-  /// FWD-21 — a relayed `updateDelegation` delegates on the owner's signature and the hub's nonce
+  /// FWD-21 — a relayed `updateDelegation` delegates on the signature of the owner and the nonce of
+  /// the hub
   function test_FWD_21_updateDelegationIsRelayed() public {
     uint256 nonce = 310;
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -549,9 +557,10 @@ contract ForwarderTest is SignerAuthenticatorBase {
   }
 
   /**
-   * FWD-22 — a relayed `updateDelegation` needs the owner's signature even when the owner relays it
-   * @dev The hub sees Multicall3 as the caller, never the owner, so an owner forwarding their own
-   * delegation must sign it.
+   * FWD-22 — a relayed `updateDelegation` needs the signature of the owner, also when the owner
+   * relays it
+   * @dev The hub sees Multicall3 as the caller and never sees the owner. An owner who forwards a
+   * delegation of the owner must therefore sign it.
    */
   function test_FWD_22_relayedDelegationNeedsTheOwnersSignature() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -573,12 +582,14 @@ contract ForwarderTest is SignerAuthenticatorBase {
   }
 
   /**
-   * FWD-16 — Multicall3 relays `initAuthentication` and `authenticate`, and the
-   * authenticator refuses it as the caller because it is not the hub
-   * @dev `initAuthentication` and `authenticate` trust only the hub. A relay makes Multicall3 their
-   * caller, so each is refused with {SignerAuthenticatorMock-CallerNotAuthorized} reporting
-   * Multicall3 and the authenticator's state is unchanged. With `allowFailure` true the refusal is
-   * recorded as that entry's result; with it false the batch reverts with Multicall3's own error.
+   * FWD-16 — Multicall3 relays `initAuthentication` and `authenticate`, and the authenticator
+   * refuses Multicall3 as the caller because Multicall3 is not the hub
+   * @dev `initAuthentication` and `authenticate` accept only the hub as the caller. A relay makes
+   * Multicall3 the caller, so the authenticator refuses each call with
+   * {SignerAuthenticatorMock-CallerNotAuthorized} that reports Multicall3. The state of the
+   * authenticator does not change.
+   * @dev If `allowFailure` is true, the batch records the refusal as the result of that entry. If
+   * `allowFailure` is false, the batch reverts with the error of Multicall3.
    */
   function test_FWD_16_authenticatorRefusesMulticall3OnHubOnlyCalls() public {
     bytes memory payload = _encodeSigner(relayer);
@@ -596,8 +607,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     authenticateData[0] =
       abi.encodeCall(IAHV2Authenticator.authenticate, (order, bytes32(0), solution, payload));
 
-    // Sent straight at the authenticator, each of the two reaches its hub-only gate, so the
-    // refusals below are about the caller and not about a malformed payload.
+    // When the test sends the two calls directly to the authenticator, each call reaches its
+    // hub-only gate. The refusals below therefore concern the caller and not a malformed payload.
     _assertReachesTheHubOnlyGate(initData[0], 'initAuthentication');
     _assertReachesTheHubOnlyGate(authenticateData[0], 'authenticate');
 
@@ -612,7 +623,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
       authenticator.approvedSigners(owner, relayer), 'no signer was approved on the owner'
     );
 
-    // `allowFailure` true records the refusal as the entry's result
+    // With `allowFailure` true, the batch records the refusal as the result of the entry
     vm.prank(relayer);
     IMulticall3.Result[] memory results = hub.forwardCalls(_call3s(targets, initData, 1));
     assertEq(results[0].returnData, refusal, 'the result holds the authenticator refusal');
@@ -624,14 +635,15 @@ contract ForwarderTest is SignerAuthenticatorBase {
   }
 
   // -----------------------------------------------------------------------------------------------
-  // FWD-17..18 — Permit2's single permit, and the shape of a batch
+  // FWD-17..18 — the single permit of Permit2, and the shape of a batch
   // -----------------------------------------------------------------------------------------------
 
   /**
    * FWD-17 — a relayed Permit2 single `permit` sets the allowance
-   * @dev The two overloads differ only in whether `details` is an array, so they hash to different
-   * selectors that no `.selector` expression can tell apart. PF-05 covers the batch; this covers
-   * the single form, and fails if the two signature strings are transposed.
+   * @dev The two overloads differ only in whether `details` is an array. Their selectors are
+   * different, but no `.selector` expression can show the difference.
+   * @dev PF-05 covers the batch form. This case covers the single form, and it fails if the two
+   * signature strings are exchanged.
    */
   function test_FWD_17_permit2SinglePermitForwarded() public {
     uint160 amount = 17 ether;
@@ -662,7 +674,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
     assertEq(storedNonce, 1, 'nonce bumped');
   }
 
-  /// FWD-18 — an empty batch is a legal no-op rather than an error
+  /// FWD-18 — an empty batch is a legal no-op and not an error
   function test_FWD_18_emptyBatchIsANoOp() public {
     vm.prank(relayer);
     IMulticall3.Result[] memory results = hub.forwardCalls(new IMulticall3.Call3[](0));
@@ -676,9 +688,9 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   /**
    * FWD-PAUSE-01 — a pause does not close `forwardCalls`
-   * @dev Intended: relaying a permit moves nobody's assets, it only records an allowance, and an
-   * allowance granted during a pause cannot be spent while the pause holds. Keeping `forwardCalls`
-   * open lets the approval in a user's transaction still be submitted.
+   * @dev This is intended. A relayed permit moves no assets and only records an allowance.
+   * @dev A pause blocks the spending of an allowance that a call grants during the pause. If
+   * `forwardCalls` stays open, a user can still submit the approval in a transaction.
    */
   function test_FWD_PAUSE_01_forwardStillWorksWhilePaused() public {
     uint256 value = 5 ether;
@@ -700,10 +712,10 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   /**
    * FWD-VALUE-01 — value sent with `forwardCalls` remains in the hub, not Multicall3
-   * @dev `forwardCalls` is payable and carries no native-spend guard, because none of the calls
-   * relayed here takes value: `forwardCalls` passes `calls` only, never `msg.value`. Value sent
-   * with the call remains in the hub, which has no refund path. A rescuer can recover it, and a
-   * caller receives no refund.
+   * @dev `forwardCalls` is payable and has no native-spend guard, because none of the calls that it
+   * relays takes value. `forwardCalls` passes `calls` and never passes `msg.value`.
+   * @dev Value that the caller sends with the call remains in the hub, which has no refund path. A
+   * rescuer can recover the value, and the caller receives no refund.
    */
   function test_FWD_VALUE_01_valueSentWithForwardIsStranded() public {
     uint256 value = 5 ether;
@@ -727,12 +739,13 @@ contract ForwarderTest is SignerAuthenticatorBase {
 
   /**
    * FWD-REENTRY-01 — a relayed permit may reenter the hub and start an order
-   * @dev Confirmed-intended behaviour, pinned rather than fixed. The hub refuses no order that
-   * starts inside a `forwardCalls` batch: `forwardCalls` moves no assets of its own, so a target
-   * called from inside a batch may open an order, and the order it opens is authorised on its own
-   * merits — here the owner's Permit2 signature over a witness open to any caller, without which the
-   * token contract could not submit it at all. The assertion is that the reentrant order settled,
-   * not merely that nothing reverted.
+   * @dev This behaviour is intended, and the test records it. The hub refuses no order that
+   * starts inside a `forwardCalls` batch. `forwardCalls` moves no assets of its own, so a target
+   * that the batch calls can open an order.
+   * @dev The order has its own authorization. Here the authorization is the Permit2 signature of
+   * the owner over a witness that is open to any caller. Without this signature, the token contract
+   * could not submit the order.
+   * @dev The assertion is that the reentrant order settled, and not only that no call reverted.
    */
   function test_FWD_REENTRY_01_relayedPermitMayReenterTheHub() public {
     ReentrantPermitMock reentrant = new ReentrantPermitMock(address(hub));
@@ -757,8 +770,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
       )
     );
 
-    // a well-formed EIP-2612 payload; the mock ignores the
-    // arguments and calls back instead of checking them
+    // A well-formed EIP-2612 payload. The mock ignores the arguments and calls back instead of
+    // checking them.
     bytes[] memory data = new bytes[](1);
     data[0] = abi.encodeWithSignature(
       S_EIP2612_PERMIT, owner, address(hub), uint256(1), deadline, uint8(27), bytes32(0), bytes32(0)
@@ -776,7 +789,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     assertEq(callee.seenSolver(), address(reentrant), 'and the permit target as the solver');
   }
 
-  /// FWD-23 — Multicall3 relays a permit and a failing call alike when called directly
+  /// FWD-23 — Multicall3 relays a permit and a failing call in the same way when the test calls it
+  /// directly
   function test_FWD_23_multicall3RelaysWhenCalledDirectly() public {
     uint256 value = 17 ether;
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -793,8 +807,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     assertEq(permitToken.nonces(owner), 1, 'nonce consumed');
     assertEq(results.length, 1, 'one result per entry');
 
-    // a permit followed by a transfer of tokens Multicall3 does not hold reverts with Multicall3's
-    // own error, whatever ran ahead of it
+    // A permit and then a transfer of tokens that Multicall3 does not hold reverts with the own
+    // error of Multicall3. The entries before the transfer do not change this.
     bytes[] memory failing = new bytes[](2);
     failing[0] =
       _erc2612PermitCall('Permit Token', address(permitToken), address(hub), value, 1, deadline);
@@ -837,7 +851,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
   // Helpers
   // -----------------------------------------------------------------------------------------------
 
-  /// @dev A direct call must reach the authenticator's hub-only gate, proving the payload is valid
+  /// @dev A direct call must reach the hub-only gate of the authenticator, which proves that the
+  /// payload is valid
   function _assertReachesTheHubOnlyGate(bytes memory callData, string memory what) private {
     (bool ok, bytes memory ret) = address(authenticator).call(callData);
     assertFalse(ok, string.concat(what, ' refused the call'));
@@ -848,7 +863,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
     );
   }
 
-  /// @dev Permit2's single-allowance digest, rebuilt from the literals above
+  /// @dev The single-allowance digest of Permit2, rebuilt from the literals above
   function _permit2SingleDigest(IAllowanceTransfer.PermitSingle memory single)
     internal
     view
@@ -876,7 +891,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
     return lTypedDataHash(_permit2DomainSeparator(), structHash);
   }
 
-  /// @dev A good permit followed by one that is past its deadline, sharing one target
+  /// @dev A valid permit and then a permit that is past its deadline, with one target for both
   function _goodThenExpired(uint256 value, uint256 expired)
     internal
     view
@@ -894,7 +909,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
       _erc2612PermitCall('Permit Token', address(permitToken), address(hub), value, 1, expired);
   }
 
-  /// @dev The revert of Multicall3 when a call whose `allowFailure` is false fails
+  /// @dev The revert of Multicall3 when a call that has `allowFailure` false fails
   function _callFailed() internal pure returns (bytes memory) {
     return abi.encodeWithSignature('Error(string)', 'Multicall3: call failed');
   }
@@ -916,7 +931,7 @@ contract ForwarderTest is SignerAuthenticatorBase {
       );
   }
 
-  /// @dev Permit2's allowance batch digest, rebuilt from the literals above
+  /// @dev The allowance batch digest of Permit2, rebuilt from the literals above
   function _permit2BatchDigest(IAllowanceTransfer.PermitBatch memory batch)
     internal
     view

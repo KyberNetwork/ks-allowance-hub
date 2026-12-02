@@ -9,10 +9,10 @@ import {AHV2Solution} from '../../src/types/AHV2Solution.sol';
 
 import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
-/// @notice Hook spy: records call order, the index and data it was given, and the result of its
-/// before call that reaches its after call.
+/// @notice Hook spy that records the call order, the index and data that the hub passes, and the
+/// result of the before call that the hub passes to the after call.
 contract HookMock is IAHV2Hook {
-  /// @dev Appended to by every call, so a test can assert the whole sequence in one place
+  /// @dev Every call appends to this array, so a test can assert the whole sequence in one place
   string[] public sequence;
 
   uint256 public beforeCount;
@@ -21,25 +21,25 @@ contract HookMock is IAHV2Hook {
   bytes32 public lastOrderHash;
   uint256 public lastBeforeIndex;
 
-  /// @dev `order.hooks[index].data` as read by each call
+  /// @dev `order.hooks[index].data` that each call reads
   bytes public beforeData;
   bytes public afterData;
 
-  /// @dev The `beforeSettlementResult` the after call received
+  /// @dev The `beforeSettlementResult` that the after call receives
   bytes public receivedBeforeResult;
 
-  /// @dev {msgSender} of the hub as read during each call
+  /// @dev {msgSender} of the hub that each call reads
   address public seenMsgSenderBefore;
   address public seenMsgSenderAfter;
   address public seenSolverBefore;
   address public seenSolverAfter;
 
-  /// @dev Returned by the before call
+  /// @dev The before call returns this value
   bytes public beforeResult;
   bool public revertOnBefore;
   bool public revertOnAfter;
 
-  /// @dev Records when each call ran, by reading a balance at the time
+  /// @dev Records the time of each call by reading a balance during the call
   address public observedToken;
   address public observedAccount;
   uint256 public balanceAtBefore;
@@ -52,7 +52,7 @@ contract HookMock is IAHV2Hook {
     observing = true;
   }
 
-  /// @dev Gives two hooks distinguishable results
+  /// @dev Gives two hooks different results
   function setBeforeResult(bytes calldata value) external {
     beforeResult = value;
   }

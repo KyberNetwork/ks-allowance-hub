@@ -25,15 +25,16 @@ import {IERC20} from 'openzeppelin-contracts/contracts/token/ERC20/IERC20.sol';
 
 /**
  * @title SolutionTest
- * @notice `TGT-01..04` with `LEN-01..02`, `APR-01`, `AMT-01..05` with `AMT-FUZZ`, and `SD-01..07` — what the solver specifies in
- * the solution
- * @dev The order specifies only what may leave the owner; the solution specifies one target per
- * transfer, one amount per ERC20 transfer and the `callValues` and `solverData` entries of each
- * call. Every target case sends the transfers somewhere no order signed: `solverWallet` for an
- * ERC20 transfer and `nftRecipient` for the NFT, neither of them a callee.
+ * @notice `TGT-01..04` with `LEN-01..02`, `APR-01`, `AMT-01..05` with `AMT-FUZZ`, and `SD-01..07` —
+ * what the solver specifies in the solution
+ * @dev The order specifies only what may leave the owner. The solution specifies one target for
+ * each transfer, one amount for each ERC20 transfer, and the `callValues` and `solverData` entries
+ * of each call.
+ * @dev Every target case sends the transfers to an address that no order signed. The address is
+ * `solverWallet` for an ERC20 transfer and `nftRecipient` for the NFT. Neither address is a callee.
  */
 contract SolutionTest is SettlementBase {
-  /// @dev Written out rather than imported: a role read from the hub would agree with a wrong one
+  /// @dev The test writes the role out and does not import it, so a wrong role in the hub fails
   bytes32 internal constant CALLEE_ROLE = keccak256('WHITELISTED_CALLEE_ROLE');
 
   address internal solverWallet;
@@ -50,11 +51,12 @@ contract SolutionTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * TGT-01 / LEN-01 — delegated entry point: mismatched target counts revert, matching counts
-   * settle
-   * @dev First the four solutions without exactly one target per transfer — 0 or 2 ERC20 targets,
-   * then 0 or 2 NFT targets — are each refused, moving nothing; then the solution with one each
-   * settles, so the refusals were about the counts.
+   * TGT-01 / LEN-01 — on the delegated path, the hub reverts on mismatched target counts
+   * and settles on matching counts
+   * @dev First, the hub refuses the four solutions without exactly one target for each transfer,
+   * and no asset moves. These solutions have 0 or 2 ERC20 targets, then 0 or 2 NFT targets.
+   * @dev The solution with one target for each transfer then settles, so the refusals are about the
+   * counts.
    */
   function test_TGT_01_solverChoosesTheTargetsOnTheDelegatedEntryPoint() public {
     AHV2Order memory order = _bothTransfers(ANY, 0);
@@ -76,8 +78,8 @@ contract SolutionTest is SettlementBase {
     assertEq(_balance(address(callee)), calleeBefore, 'no callee received the transfer');
   }
 
-  /// TGT-02 — on the delegated entry point, a Permit2 allowance pull pays the targets the solution
-  /// names
+  /// TGT-02 — on the delegated path, a Permit2 allowance pull pays the targets that the
+  /// solution names
   function test_TGT_02_solverTargetsOnThePermit2AllowancePull() public {
     _grantPermit2Allowance(token18, AMOUNT);
     AHV2Order memory order = _bothTransfers(ANY, 0);
@@ -92,11 +94,12 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * TGT-03 / LEN-02 — over Permit2, one witness accepts any ERC20 targets; wrong counts revert
-   * @dev The four solutions without exactly one target per transfer are refused first, ahead of the
-   * permit. Then one witness signature settles the order once with the transfers sent one way and,
-   * from the same pre-state, once with them sent another, so nothing the owner signed specifies a
-   * target.
+   * TGT-03 / LEN-02 — over Permit2, one witness accepts any ERC20 targets, and wrong counts revert
+   * @dev The hub refuses the four solutions without exactly one target for each transfer first,
+   * ahead of the permit.
+   * @dev One witness signature then settles the order twice from the same pre-state. The first
+   * settlement sends the transfers one way, and the second sends them another way. Therefore no
+   * signature of the owner specifies a target.
    */
   function test_TGT_03_witnessDoesNotBindTheErc20Targets() public {
     AHV2Order memory order = _bothTransfers(ANY, 1);
@@ -171,7 +174,8 @@ contract SolutionTest is SettlementBase {
     bytes memory calleesApproval = _signSolutionApproval(approverKey, order, toCallees);
     uint256 ownerBefore = _balance(owner);
 
-    // The refused attempt reverts, so the solution nonce it carries stays unspent for the valid one
+    // The refused attempt reverts, so the solution nonce of that attempt stays unspent for the
+    // valid attempt
     bytes memory auth = _authOf(order);
     vm.prank(relayer);
     vm.expectRevert(IKSAllowanceHubV2.InvalidSolutionSignature.selector);
@@ -189,9 +193,10 @@ contract SolutionTest is SettlementBase {
 
   /**
    * AMT-01 — an amount below the allowance moves exactly that amount, on each pull branch
-   * @dev The branches are the hub's allowance, the owner's Permit2 allowance and a Permit2
-   * signature. On each, the owner and the target change by the chosen amount, and the event lists
-   * it. On the Permit2 allowance branch, the allowance falls by it.
+   * @dev The branches are the allowance of the hub, the Permit2 allowance of the owner and a
+   * Permit2 signature.
+   * @dev On each branch, the owner and the target change by the chosen amount, and the event lists
+   * that amount. On the Permit2 allowance branch, the allowance falls by that amount.
    */
   function test_AMT_01_amountBelowTheAllowanceMovesExactlyThatAmount() public {
     uint160 chosen = 2 ether;
@@ -226,10 +231,12 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * AMT-02 — an amount equal to the allowance settles, and one above it is refused with its index
-   * @dev Two transfers of different tokens. On each pull branch, the second transfer and then the
-   * first transfer exceed their allowance by 1, and each is refused with the index and values of
-   * that transfer. The allowances are exact on the third attempt, which settles.
+   * AMT-02 — an amount equal to the allowance settles, and an amount above it is refused with its
+   * index
+   * @dev The order has two transfers of different tokens. On each pull branch, the second transfer
+   * and then the first transfer exceed their allowance by 1. The hub refuses each with the index
+   * and values of that transfer.
+   * @dev On the third attempt the amounts equal the allowances, and the order settles.
    */
   function test_AMT_02_amountAboveTheAllowanceIsRefusedWithItsIndex() public {
     uint160 sixAllowance = 7e6;
@@ -279,9 +286,10 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * AMT-04 — amounts of a length other than the transfers are refused on both entry points
-   * @dev The targets are right and the amounts are one short, then one long. A solution with
-   * the right length settles afterwards.
+   * AMT-04 — the hub refuses amounts with a length other than the number of transfers, on the
+   * delegated and Permit2 paths
+   * @dev The targets are correct, and the amounts are one short, then one long. A solution with
+   * the correct length settles afterwards.
    */
   function test_AMT_04_amountsOfTheWrongLengthAreRefused() public {
     uint160 sixAllowance = 7e6;
@@ -308,9 +316,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * AMT-05 — an approval signed for amounts of 5 ether is refused for a solution with 2 ether
-   * @dev The approver signs amounts of 5 ether. The same solution with 2 ether is refused, and the
-   * one it signed settles.
+   * AMT-05 — the hub refuses a solution with 2 ether when the approval is for amounts of 5 ether
+   * @dev The approver signs amounts of 5 ether. The hub refuses the same solution with 2 ether.
+   * The solution that the approver signed settles.
    */
   function test_AMT_05_theApprovalBindsTheAmounts() public {
     AHV2Order memory order = _amountOrder(AMOUNT, 1);
@@ -320,7 +328,8 @@ contract SolutionTest is SettlementBase {
     AHV2Solution memory lower = _amountSolution(2 ether);
     bytes memory approval = _signSolutionApproval(approverKey, order, approved);
 
-    // The refused attempt reverts, so the solution nonce it carries stays unspent for the valid one
+    // The refused attempt reverts, so the solution nonce of that attempt stays unspent for the
+    // valid attempt
     bytes memory auth = _authOf(order);
     vm.prank(relayer);
     vm.expectRevert(IKSAllowanceHubV2.InvalidSolutionSignature.selector);
@@ -336,7 +345,7 @@ contract SolutionTest is SettlementBase {
   // AMT-FUZZ
   // -------------------------------------------------------------------------------------------
 
-  /// @dev The fields {testFuzz_AMT_FUZZ_solverAmount} draws, one parameter struct for the family
+  /// @dev The fields that {testFuzz_AMT_FUZZ_solverAmount} draws
   struct AmountFuzz {
     uint160 allowance;
     uint160 amount;
@@ -344,10 +353,11 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * AMT-FUZZ — the solver's amount moves exactly, or is refused above the allowance
-   * @dev The allowance ranges over [1, 1e30] and the amount over [0, 2 * allowance], on every pull
-   * branch. An amount up to the allowance moves exactly that amount. Any other amount is refused
-   * with the index of the transfer, the amount and the allowance, and moves nothing.
+   * AMT-FUZZ — the solver's amount moves exactly, or the hub refuses it above the allowance
+   * @dev The test draws the allowance from [1, 1e30] and the amount from [0, 2 * allowance], on
+   * every pull branch.
+   * @dev An amount up to the allowance moves exactly that amount. The hub refuses any other amount
+   * with the index of the transfer, the amount and the allowance, and no asset moves.
    */
   function testFuzz_AMT_FUZZ_solverAmount(AmountFuzz memory f) public {
     f.allowance = uint160(bound(f.allowance, 1, 1e30));
@@ -376,8 +386,8 @@ contract SolutionTest is SettlementBase {
 
   /**
    * SD-01 — each call receives the `solverData` entry of its own index
-   * @dev Three calls go to three callees that echo what they receive, and the entries are
-   * distinct, one of them empty, so a shifted or reused entry would show in the results.
+   * @dev Three calls go to three callees that echo what they receive. The entries are distinct and
+   * one entry is empty, so a shifted or reused entry shows in the results.
    */
   function test_SD_01_eachCallReceivesItsOwnSolverData() public {
     EchoCalleeMock[3] memory echoes =
@@ -413,9 +423,10 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * SD-02 — a `solverData` list of the wrong length is refused on both entry points
-   * @dev The order has two calls. Lengths 0, 1 and 3 are refused with nothing moved, and
-   * length 2 settles.
+   * SD-02 — the hub refuses a `solverData` list of the wrong length, on the delegated and Permit2
+   * paths
+   * @dev The order has two calls. The hub refuses lengths 0, 1 and 3, and no asset moves. Length 2
+   * settles.
    */
   function test_SD_02_solverDataLengthMustMatchTheCalls() public {
     CallParams[] memory calls = _calls(_calleeCall(hex'01'), _calleeCall(hex'02'));
@@ -462,9 +473,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * SD-03 — the solution approval binds `solverData`
-   * @dev An approval of the entry `hex'aa'` presented with the entry `hex'bb'` is refused, and the
-   * same approval presented with the entry it signed settles.
+   * SD-03 — the solution approval covers `solverData`
+   * @dev The hub refuses an approval of the entry `hex'aa'` that the submitter presents with the
+   * entry `hex'bb'`. The same approval, presented with the entry that it signed, settles.
    */
   function test_SD_03_theSolutionApprovalBindsSolverData() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -499,9 +510,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * SD-04 — the owner's signature does not bind `solverData`
+   * SD-04 — the owner's signature does not cover `solverData`
    * @dev With the sentinel approver, one witness settles with either of two lists. Each run starts
-   * from the same snapshot, so the second is not a replay of the first.
+   * from the same snapshot, so the second run is not a replay of the first.
    */
   function test_SD_04_theOwnersSignatureDoesNotBindSolverData() public {
     AHV2Order memory order = _openAhv2Order(
@@ -533,8 +544,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * SD-05 — a `callValues` list of the wrong length is refused on both entry points
-   * @dev The order has two calls. Lengths 0, 1 and 3 are refused with nothing moved.
+   * SD-05 — the hub refuses a `callValues` list of the wrong length, on the delegated and Permit2
+   * paths
+   * @dev The order has two calls. The hub refuses lengths 0, 1 and 3, and no asset moves.
    */
   function test_SD_05_callValuesLengthMustMatchTheCalls() public {
     CallParams[] memory calls = _calls(_calleeCall(hex'01'), _calleeCall(hex'02'));
@@ -570,9 +582,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * SD-06 — the solution approval binds `callValues`
-   * @dev The presented solution differs from the approved one only in the native value of its call,
-   * and the submitter sends that value, so the refusal is the approval's.
+   * SD-06 — the solution approval covers `callValues`
+   * @dev The presented solution differs from the approved solution only in the native value of its
+   * call. The submitter sends that value, so the refusal comes from the approval.
    */
   function test_SD_06_theSolutionApprovalBindsCallValues() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -608,9 +620,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * SD-07 — the owner's signature does not bind `callValues`
+   * SD-07 — the owner's signature does not cover `callValues`
    * @dev With the sentinel approver, one witness settles with either of two values. Each run starts
-   * from the same snapshot, so the second is not a replay of the first.
+   * from the same snapshot, so the second run is not a replay of the first.
    */
   function test_SD_07_theOwnersSignatureDoesNotBindCallValues() public {
     AHV2Order memory order = _openAhv2Order(
@@ -646,13 +658,14 @@ contract SolutionTest is SettlementBase {
   // Helpers
   // -------------------------------------------------------------------------------------------
 
-  /// @dev Pull branches of the settlement: the hub's allowance, the owner's Permit2 allowance and
-  /// a Permit2 signature
+  /// @dev Pull branches of the settlement. They are the allowance of the hub, the Permit2 allowance
+  /// of the owner and a Permit2 signature
   uint8 private constant PATH_HUB = 0;
   uint8 private constant PATH_PERMIT2_ALLOWANCE = 1;
   uint8 private constant PATH_PERMIT2_SIGNATURE = 2;
 
-  /// @dev One ERC20 transfer of `AMOUNT` and the NFT, open to any submitter, with no calls
+  /// @dev Order with one ERC20 transfer of `AMOUNT` and the NFT, open to any submitter, with no
+  /// calls
   function _bothTransfers(address solutionApprover, uint256 nonce)
     private
     view
@@ -670,7 +683,7 @@ contract SolutionTest is SettlementBase {
     );
   }
 
-  /// @dev The ERC20 transfer to `solverWallet` and the NFT to `nftRecipient`
+  /// @dev Solution that sends the ERC20 transfer to `solverWallet` and the NFT to `nftRecipient`
   function _toSolverAndRecipient() private view returns (AHV2Solution memory) {
     return _solution(
       _addresses(solverWallet),
@@ -681,8 +694,9 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * @dev For the one-ERC20, one-NFT order of {_bothTransfers}: partition `i` gives 0 or 2 ERC20
-   * targets (i = 0, 1) or 0 or 2 NFT targets (i = 2, 3), with the other array right
+   * @dev Solution for the order of {_bothTransfers}, which has one ERC20 transfer and one NFT.
+   * @dev Partition `i` gives 0 or 2 ERC20 targets (i = 0, 1), or 0 or 2 NFT targets (i = 2, 3). The
+   * other array has the correct length
    */
   function _mismatched(uint256 i) private view returns (AHV2Solution memory) {
     address[] memory none = new address[](0);
@@ -698,7 +712,7 @@ contract SolutionTest is SettlementBase {
       _solution(erc20Targets, _amounts(AMOUNT), erc721Targets, vm.getBlockTimestamp() + 1 hours);
   }
 
-  /// @dev One ERC20 transfer of `allowance`, open to any submitter
+  /// @dev Order with one ERC20 transfer of `allowance`, open to any submitter
   function _amountOrder(uint160 allowance, uint256 nonce) private view returns (AHV2Order memory) {
     return _ahv2Order(
       ANY,
@@ -712,7 +726,7 @@ contract SolutionTest is SettlementBase {
     );
   }
 
-  /// @dev Two ERC20 transfers, of token18 and token6, open to any submitter
+  /// @dev Order with two ERC20 transfers, of token18 and token6, open to any submitter
   function _twoTransferOrder(uint160 allowance18, uint160 allowance6, uint256 nonce)
     private
     view
@@ -733,14 +747,14 @@ contract SolutionTest is SettlementBase {
     );
   }
 
-  /// @dev `amount` of the one transfer to `solverWallet`
+  /// @dev Solution that sends `amount` of the one transfer to `solverWallet`
   function _amountSolution(uint160 amount) private view returns (AHV2Solution memory) {
     return _solution(
       _addresses(solverWallet), _amounts(amount), new address[](0), vm.getBlockTimestamp() + 1 hours
     );
   }
 
-  /// @dev The amounts of the transfers of {_twoTransferOrder}, both to `solverWallet`
+  /// @dev Solution with the amounts of the transfers of {_twoTransferOrder}, both to `solverWallet`
   function _twoTransferSolution(uint160 amount18, uint160 amount6)
     private
     view
@@ -756,10 +770,10 @@ contract SolutionTest is SettlementBase {
   }
 
   /**
-   * @dev Prepares what `path` needs before the submission: a Permit2 allowance of twice each
-   * transfer for the allowance branch, so that Permit2 does not refuse an amount first, and the
-   * owner's witness signature for the signature branch, for which `order` is set to the Permit2
-   * authenticator before it is signed
+   * @dev Prepares what `path` needs before the submission.
+   * @dev For the allowance branch, the function grants a Permit2 allowance of twice each transfer,
+   * so that Permit2 does not refuse an amount first. For the signature branch, the function sets
+   * `order` to the Permit2 authenticator and signs the witness of the owner.
    */
   function _preparePath(uint8 path, AHV2Order memory order) private returns (bytes memory permit) {
     if (path == PATH_PERMIT2_ALLOWANCE) {
@@ -773,7 +787,8 @@ contract SolutionTest is SettlementBase {
     }
   }
 
-  /// @dev The owner submits on the first two branches, and `solver` on the Permit2 signature
+  /// @dev The owner submits on the first two branches, and `solver` submits on the Permit2
+  /// signature branch
   function _submit(
     uint8 path,
     AHV2Order memory order,
@@ -799,7 +814,8 @@ contract SolutionTest is SettlementBase {
     );
   }
 
-  /// @dev The ERC20 transfer left the owner for `solverWallet`, and the NFT reached `nftRecipient`
+  /// @dev Asserts that the ERC20 transfer left the owner for `solverWallet`, and that the NFT
+  /// reached `nftRecipient`
   function _assertLanded(uint256 ownerBefore) private view {
     assertEq(ownerBefore - _balance(owner), AMOUNT, 'the owner paid the transfer');
     assertEq(_balance(solverWallet), AMOUNT, "the solver's target received it");

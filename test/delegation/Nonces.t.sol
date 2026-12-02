@@ -8,8 +8,8 @@ import {IUnorderedNonce} from 'src/interfaces/base/IUnorderedNonce.sol';
 /**
  * @title NoncesTest
  * @notice NONCE-01..05 and NONCE-FUZZ — the unordered bitmap
- * @dev A nonce is a word index in its top bits and a bit position in its low byte, spent in any
- * order. The boundary cases pin the split between word and bit.
+ * @dev A nonce has a word index in its top bits and a bit position in its low byte. The hub
+ * accepts nonces in any order. The boundary cases test the split between the word and the bit.
  */
 contract NoncesTest is SignerAuthenticatorBase {
   // -------------------------------------------------------------------------------------------
@@ -24,7 +24,7 @@ contract NoncesTest is SignerAuthenticatorBase {
     hub.revokeNonce(nonce);
 
     assertEq(hub.nonces(lNonceKey(owner), nonce >> 8), 1 << (nonce & 0xff), 'exact bit');
-    // a neighbouring word is untouched
+    // The next word does not change
     assertEq(hub.nonces(lNonceKey(owner), (nonce >> 8) + 1), 0, 'neighbouring word clean');
   }
 
@@ -36,12 +36,12 @@ contract NoncesTest is SignerAuthenticatorBase {
       vm.prank(owner);
       hub.revokeNonce(nonces[i]);
 
-      // nonces 0 and 255 share word 0, so assert the bit rather than the whole word
+      // Nonces 0 and 255 share word 0, so the test asserts the bit and not the whole word
       uint256 bit = 1 << (nonces[i] & 0xff);
       assertEq(hub.nonces(lNonceKey(owner), nonces[i] >> 8) & bit, bit, 'boundary bit set');
     }
 
-    // 0 and 256 share a bit position but live in different words
+    // Nonces 0 and 256 have the same bit position but are in different words
     assertEq(hub.nonces(lNonceKey(owner), 0), (1 << 0) | (1 << 255), 'word 0 holds 0 and 255');
     assertEq(hub.nonces(lNonceKey(owner), 1), 1 << 0, 'word 1 holds 256');
   }
@@ -72,7 +72,7 @@ contract NoncesTest is SignerAuthenticatorBase {
     assertEq(hub.nonces(lNonceKey(owner), 0), 1 << 3);
     assertEq(authenticator.nonces(lNonceKey(owner), 0), 1 << 3);
 
-    // spending it on one side does not spend it on the other
+    // A spent nonce on one side is not spent on the other side
     vm.prank(owner);
     vm.expectRevert(
       abi.encodeWithSelector(IUnorderedNonce.NonceAlreadyUsed.selector, lNonceKey(owner), 3)

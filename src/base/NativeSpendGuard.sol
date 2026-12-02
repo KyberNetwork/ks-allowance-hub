@@ -2,13 +2,13 @@
 pragma solidity ^0.8.0;
 
 /// @title NativeSpendGuard
-/// @notice Limits the native value a call may spend to the value it was sent
+/// @notice Limits the native value that a call may spend to the value that the call receives
 abstract contract NativeSpendGuard {
-  /// @notice The call spent more native value than it was sent
+  /// @notice The call spent more native value than it received
   error NativeOverspent(uint256 spent, uint256 value);
 
   /**
-   * @dev Reverts when the balance after the call is less than the balance before it minus
+   * @dev Reverts when the balance after the call is less than the balance before the call minus
    * `msg.value`. `balanceBefore` already includes `msg.value`.
    */
   modifier guardNativeSpend() {

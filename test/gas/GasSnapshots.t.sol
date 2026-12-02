@@ -8,13 +8,13 @@ import {AHV2Solution} from 'src/types/AHV2Solution.sol';
 
 /**
  * @title GasSnapshotsTest
- * @notice Gas of each settlement and delegation path, recorded in `snapshots/`
+ * @notice Gas of each settlement and delegation path. The tests record the values in `snapshots/`.
  */
 contract GasSnapshotsTest is SettlementBase {
   string internal constant SETTLE_GROUP = 'settleOrder';
   string internal constant DELEGATION_GROUP = 'updateDelegation';
 
-  /// @dev The owner submits an order drawing on the allowance to the hub
+  /// @dev The owner submits an order that draws on the allowance to the hub
   function test_GAS_01_ownerTransfer() public {
     AHV2Order memory order = _order(address(0), 0);
     AHV2Solution memory solution = _defaultSolution(order);
@@ -27,7 +27,7 @@ contract GasSnapshotsTest is SettlementBase {
     assertEq(_calleeBalance() - before, AMOUNT, 'the callee received the allowance');
   }
 
-  /// @dev The owner submits an order drawing on the Permit2 allowance
+  /// @dev The owner submits an order that draws on the Permit2 allowance
   function test_GAS_02_ownerPermit2Allowance() public {
     AHV2Order memory order = _withPermit2Transfers(_order(address(0), 0), 1);
     AHV2Solution memory solution = _defaultSolution(order);
@@ -147,7 +147,7 @@ contract GasSnapshotsTest is SettlementBase {
     assertEq(callee.callCount(), 1, 'the call ran');
   }
 
-  /// @dev The owner submits an order with one hook run before and after settlement
+  /// @dev The owner submits an order with one hook that runs before and after settlement
   function test_GAS_09_ownerTransferWithHooks() public {
     AHV2Order memory order = _openAhv2Order(
       _allowances(_tokenAllowance(AMOUNT)),
@@ -167,7 +167,7 @@ contract GasSnapshotsTest is SettlementBase {
     assertEq(hook.sequenceLength(), 2, 'the hook ran before and after');
   }
 
-  /// @dev The owner delegates the signer authenticator in a call of their own
+  /// @dev The owner delegates the signer authenticator in a call that the owner submits
   function test_GAS_10_ownerDelegates() public {
     bytes memory data = _encodeSigner(signer);
     uint256 deadline = vm.getBlockTimestamp() + 1 days;
@@ -194,7 +194,7 @@ contract GasSnapshotsTest is SettlementBase {
     assertTrue(hub.authDelegated(owner, address(authenticator)), 'delegated');
   }
 
-  /// @dev An order open to any submitter, with the one ERC20 allowance every scenario shares
+  /// @dev An order open to any submitter, with the one ERC20 allowance that every scenario shares
   function _order(address orderAuthenticator, uint256 nonce)
     internal
     view

@@ -15,14 +15,16 @@ import {ERC20Allowance} from 'src/types/ERC20Allowance.sol';
 
 /**
  * @title SolutionApprovalTest
- * @notice `SOL-01..12` and `OWNER-APR-01..03` — the approval of a solution by the approver the order
- * names
- * @dev The `solutionApprover` the order specifies is who may approve the solution a solver submits.
- * An approval is bound to one order and spends a nonce of the approver's namespace. The owner's own
- * call is not subject to it.
+ * @notice `SOL-01..12` and `OWNER-APR-01..03` — the approval of a solution by the approver that the
+ * order names
+ * @dev The `solutionApprover` that the order specifies is the account that may approve the solution
+ * that a solver submits. An approval covers one order and spends a nonce in the namespace of the
+ * approver.
+ * @dev When the order names an approver, the call of the owner is also subject to the approval.
  */
 contract SolutionApprovalTest is SettlementBase {
-  /// @dev A solution nonce away from word 0 and bit 0, so a wrong word or bit is observable
+  /// @dev A solution nonce in a word other than word 0 and at a bit other than bit 0, so the test
+  /// can observe a wrong word or bit
   uint256 internal constant SOLUTION_NONCE = 0x107;
 
   // -------------------------------------------------------------------------------------------
@@ -30,12 +32,13 @@ contract SolutionApprovalTest is SettlementBase {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * SOL-01 — one approval binds one order, `calls` included
-   * @dev `SolutionApproval` carries `orderHash`, and the order hash covers the calls, so an
-   * approver who signed a solution for one order has not approved the same solution under
-   * different calls. The two orders differ in that one member and nothing else, so the
-   * refusal is about the binding. The second step presents the first order's approval, of the
-   * very same solution, with the second order. The first step is the control.
+   * SOL-01 — one approval covers one order, `calls` included
+   * @dev `SolutionApproval` carries `orderHash`, and the order hash covers the calls. Therefore an
+   * approver that signed a solution for one order has not approved the same solution under
+   * different calls.
+   * @dev The two orders differ in the calls and nothing else, so the refusal is about the order
+   * hash. The second step presents the approval of the first order, for the same solution, with the
+   * second order. The first step is the control.
    */
   function test_SOL_01_oneApprovalBindsOneOrder() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -57,7 +60,7 @@ contract SolutionApprovalTest is SettlementBase {
     AHV2Order memory withCallsB = _orderWithCalls(_calls(_calleeCall(hex'bb')), 63, deadline);
     assertTrue(SchemaHash.ahv2Order(withCallsB) != hashA, 'the two orders really do differ');
 
-    // a fresh solution nonce, as the first approval spent nonce 0
+    // a new solution nonce, because the first approval spent nonce 0
     AHV2Solution memory solutionB = _solution(withCallsB, 1, deadline);
     bytes memory approvalOfAForB = _signSolutionApproval(approverKey, withCallsA, solutionB);
 
@@ -68,7 +71,7 @@ contract SolutionApprovalTest is SettlementBase {
 
     assertEq(callee.callCount(), 1, 'the refused order ran nothing');
 
-    // the same order with its own approval does settle, so the refusal was the approval's doing
+    // the same order with its own approval settles, so the refusal came from the approval
     bytes memory approvalB = _signSolutionApproval(approverKey, withCallsB, solutionB);
 
     vm.prank(relayer);
@@ -77,11 +80,13 @@ contract SolutionApprovalTest is SettlementBase {
   }
 
   /**
-   * SOL-05 — a solution past its own expiration is refused on both entry points under any
-   * approver
-   * @dev The check is a modifier, not part of the approval, so it binds even under the sentinel
-   * approver where no approval is presented at all. Inclusive at the boundary, like the order's
-   * own expiration: the expiration second itself still settles, and the second after it does not.
+   * SOL-05 — the hub refuses a solution after its own expiration, on the delegated and Permit2
+   * paths and under any approver
+   * @dev The hub checks the expiration of the solution at the start of `settleOrder`, apart from
+   * the approval. The check therefore applies under the sentinel approver, where the submitter
+   * presents no approval at all.
+   * @dev The check is inclusive at the boundary, like the expiration of the order. The expiration
+   * second itself still settles, and the second after it does not.
    */
   function test_SOL_05_theSolutionExpirationIsEnforced() public {
     uint256 orderExpiration = vm.getBlockTimestamp() + 1 days;
@@ -105,7 +110,7 @@ contract SolutionApprovalTest is SettlementBase {
     vm.expectRevert(_solutionExpired(stale));
     hub.settleOrder(open, '', _solution(open, stale), '');
 
-    // and the same on the Permit2 entry point, whose modifier stack is written out separately
+    // and the same on the Permit2 path
     AHV2Order memory forRelay = _openAhv2Order(
       _allowances(_tokenAllowance(AMOUNT)),
       _noHooks(),
@@ -123,9 +128,10 @@ contract SolutionApprovalTest is SettlementBase {
 
   /**
    * SOL-06 — an approval is spent when it settles, so it settles at most once
-   * @dev The hub spends `solution.nonce` in the approver's namespace once the signature checks.
-   * Relayed over Permit2, a second submission of the same order and approval is refused by the
-   * approver's nonce before Permit2 sees its own nonce again.
+   * @dev The hub spends `solution.nonce` in the namespace of the approver once the signature check
+   * passes.
+   * @dev When a relayer submits over Permit2, the nonce of the approver makes the hub refuse a
+   * second submission of the same order and approval, before Permit2 sees its own nonce again.
    */
   function test_SOL_06_anApprovalSettlesOnce() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -166,10 +172,10 @@ contract SolutionApprovalTest is SettlementBase {
 
   /**
    * SOL-02 — the sentinel approver accepts any solution, with no signature to present
-   * @dev Two solutions that differ in their solver data settle under the same order, which is the
-   * meaning of "any solution", and neither carries an approval. The last step is the contrast: a
-   * specified approver on the otherwise identical order does demand one from a submitter other than
-   * the owner.
+   * @dev Two solutions that differ in their solver data settle under the same order, and neither
+   * carries an approval. This is the meaning of any solution.
+   * @dev The last step is the contrast. A specified approver on the otherwise identical order
+   * requires an approval from a submitter other than the owner.
    */
   function test_SOL_02_sentinelApproverAcceptsAnySolution() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -215,9 +221,10 @@ contract SolutionApprovalTest is SettlementBase {
   }
 
   /**
-   * SOL-03 — a malformed approval is refused rather than read as "no approver specified"
-   * @dev The sentinel is the only thing that waives the check, and it lives in the signed order.
-   * A signature too short to recover from must therefore fail the check rather than skip it.
+   * SOL-03 — the hub refuses a malformed approval, and does not skip the approval check as it does
+   * for the sentinel approver
+   * @dev The sentinel is the only value that waives the check, and the sentinel is in the signed
+   * order. A signature too short to recover from must therefore fail the check and not skip it.
    */
   function test_SOL_03_malformedApprovalSignature() public {
     uint256 expiration = vm.getBlockTimestamp() + 1 hours;
@@ -244,8 +251,8 @@ contract SolutionApprovalTest is SettlementBase {
 
   /**
    * SOL-04 — one authenticated order settles at most once
-   * @dev The order nonce is burned by the authenticator, which refuses identical calldata a
-   * second time before the solution approval is checked.
+   * @dev The authenticator burns the order nonce. The authenticator refuses identical calldata a
+   * second time, before the hub checks the solution approval.
    */
   function test_SOL_04_anAuthenticatedOrderCannotSettleTwice() public {
     _delegateSignerThroughHub(signer);
@@ -282,9 +289,10 @@ contract SolutionApprovalTest is SettlementBase {
   }
 
   /**
-   * SOL-07 — an approval nonce settles once for its approver, whichever order it approves
-   * @dev Two orders share one solution nonce. The approval of the second is refused with the
-   * nonce the first spent, and an approval of the same solution with another nonce settles.
+   * SOL-07 — an approval nonce settles once for its approver, for any order that it approves
+   * @dev Two orders share one solution nonce. The hub refuses the approval of the second order
+   * with the nonce that the first order spent. An approval of the same solution with another
+   * nonce settles.
    */
   function test_SOL_07_anApprovalNonceCannotBeReusedForAnotherOrder() public {
     AHV2Order memory first = _approverOrder(90);
@@ -355,7 +363,7 @@ contract SolutionApprovalTest is SettlementBase {
     assertEq(hub.nonces(lNonceKey(ANY), 0), 0, "the dead address's namespace is untouched");
   }
 
-  /// SOL-10 — the Permit2 entry point spends the approval nonce as the delegated one does
+  /// SOL-10 — the Permit2 path spends the approval nonce as the delegated path does
   function test_SOL_10_thePermit2EntryPointSpendsTheApprovalNonce() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
     AHV2Order memory order = _ahv2Order(
@@ -383,8 +391,8 @@ contract SolutionApprovalTest is SettlementBase {
 
   /**
    * SOL-11 — exactly the solution nonce is spent, and a replay reports it
-   * @dev The word and the bit are derived from the drawn nonce with plain shifts, so a wrong word
-   * or bit shows as a different namespace state.
+   * @dev The test derives the word and the bit from the drawn nonce with plain shifts, so a wrong
+   * word or bit shows as a different namespace state.
    */
   function testFuzz_SOL_11_exactlyTheSolutionNonceIsSpent(SolutionNonceFuzz memory f) public {
     AHV2Order memory order = _approverOrder(93);
@@ -417,8 +425,8 @@ contract SolutionApprovalTest is SettlementBase {
 
   /**
    * SOL-12 — the approver's namespace is shared with its `updateDelegation` nonces
-   * @dev The approver, acting as an owner, spends nonce 11 on a relayed delegation update. An
-   * approval with the same nonce is then refused.
+   * @dev The approver spends nonce 11 on a relayed delegation update, as an owner does. The hub
+   * then refuses an approval with the same nonce.
    */
   function test_SOL_12_theApproverNamespaceIsSharedWithDelegationNonces() public {
     uint256 deadline = vm.getBlockTimestamp() + 1 hours;
@@ -446,8 +454,8 @@ contract SolutionApprovalTest is SettlementBase {
 
   /**
    * OWNER-APR-01 — the owner under a named approver settles with a valid approval
-   * @dev On each of the three flows the approval is checked and the solution nonce is spent in the
-   * approver's namespace.
+   * @dev On each of the three flows, the hub checks the approval and spends the solution nonce in
+   * the namespace of the approver.
    */
   function test_OWNER_APR_01_ownerSettlesWithAValidApproval() public {
     for (uint256 flow = 0; flow < 3; flow++) {
@@ -456,8 +464,8 @@ contract SolutionApprovalTest is SettlementBase {
   }
 
   /**
-   * OWNER-APR-03 — the owner under a named approver is refused without an approval
-   * @dev On each of the three flows an empty signature reverts and nothing moves.
+   * OWNER-APR-03 — the hub refuses the owner under a named approver when no approval is present
+   * @dev On each of the three flows, an empty signature reverts and no asset moves.
    */
   function test_OWNER_APR_03_ownerIsRefusedWithoutAnApproval() public {
     for (uint256 flow = 0; flow < 3; flow++) {
@@ -466,8 +474,8 @@ contract SolutionApprovalTest is SettlementBase {
   }
 
   /**
-   * OWNER-APR-02 — the solver submitting the same order and approval is refused
-   * @dev The authentication or the witness is valid, so the approval check is the one reached.
+   * OWNER-APR-02 — the hub refuses a solver with an empty or invalid approval
+   * @dev The authentication or the witness is valid, so the hub reaches the approval check.
    */
   function testFuzz_OWNER_APR_02_solverIsRefusedWithoutAnApproval(OwnerApprovalFuzz memory f)
     public
@@ -496,7 +504,8 @@ contract SolutionApprovalTest is SettlementBase {
   // Helpers
   // -------------------------------------------------------------------------------------------
 
-  /// @dev Parameters of the OWNER-APR fuzz: the entry point and the form of the garbage approval
+  /// @dev Parameters of the OWNER-APR fuzz. They are the path and the form of the invalid
+  /// approval
   struct OwnerApprovalFuzz {
     bool viaPermit2;
     bool emptySignature;
@@ -507,8 +516,9 @@ contract SolutionApprovalTest is SettlementBase {
     uint256 nonce;
   }
 
-  /// @dev The owner submits an order under the named approver on a flow (0 no authenticator, 1
-  /// Permit2, 2 delegated authenticator), with a valid approval or an empty signature
+  /// @dev The owner submits an order under the named approver on a flow, with a valid approval or
+  /// an empty signature. Flow 0 uses no authenticator, flow 1 uses Permit2, and flow 2 uses a
+  /// delegated authenticator
   function _ownerSettlesUnderApprover(uint256 flow, bool approved) private {
     address flowAuthenticator =
       flow == 0 ? address(0) : flow == 1 ? permit2 : address(authenticator);
@@ -545,7 +555,7 @@ contract SolutionApprovalTest is SettlementBase {
     }
   }
 
-  /// @dev An order with one call moving `AMOUNT` to the callee under the named `approver`, and a
+  /// @dev Order with one call that moves `AMOUNT` to the callee under the named `approver`, and a
   /// solution with the nonce `SOLUTION_NONCE`
   function _namedApproverSettlement(address orderAuthenticator, uint256 nonce)
     private
@@ -567,7 +577,7 @@ contract SolutionApprovalTest is SettlementBase {
     return (order, _defaultSolution(order, SOLUTION_NONCE), erc20s);
   }
 
-  /// @dev An order with no transfers and one call whose approver is `approver`, valid for an hour
+  /// @dev Order with no transfers and one call, with `approver` as approver, valid for one hour
   function _approverOrder(uint256 nonce) private view returns (AHV2Order memory) {
     return _ahv2Order(
       address(authenticator),
@@ -582,7 +592,7 @@ contract SolutionApprovalTest is SettlementBase {
     );
   }
 
-  /// @dev The SOL-01 pair: one order shape, varying only in the calls
+  /// @dev Order of the SOL-01 pair. The two orders have one shape and differ only in the calls
   function _orderWithCalls(CallParams[] memory calls, uint256 nonce, uint256 expiration)
     private
     view

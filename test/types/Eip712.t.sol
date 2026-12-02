@@ -17,10 +17,10 @@ import {SolutionApproval, SolutionApprovalLib} from 'src/types/SolutionApproval.
 
 /**
  * @notice T712-08b..12 and T712-17, plus the fuzzed struct hashes and the array-encoding anchors.
- * @dev The production hashers are the values under test here; every expected value is built from
- * the schemas `forge bind-json` derived from the struct definitions. The bare typehashes are
- * audited in `SchemaAudit.t.sol`; what these rows add is the struct and array encoding around
- * them, which a typehash comparison alone does not reach.
+ * @dev The production hashers are the values under test. Every expected value comes from the
+ * schemas that `forge bind-json` derived from the struct definitions.
+ * @dev `SchemaAudit.t.sol` audits the bare typehashes. These cases add the struct encoding and the
+ * array encoding around the typehashes. A comparison of the typehashes alone does not reach them.
  */
 contract Eip712Test is V2TestBase {
   bytes internal constant CLIENT_DATA = 'client-ref:91c2';
@@ -31,8 +31,8 @@ contract Eip712Test is V2TestBase {
 
   /**
    * T712-08b — the {AuthDelegation} hash matches the independent hash and moves with its inputs
-   * @dev Both directions, because `delegated` is what separates a delegation from a withdrawal, and
-   * both owners, because `owner` is what ties the decision to one account
+   * @dev The test uses both directions, because `delegated` separates a delegation from a
+   * withdrawal. It uses both owners, because `owner` ties the decision to one account.
    */
   function test_T712_08b_authDelegationStructHash() public pure {
     address delegator = address(0xA11CE);
@@ -88,11 +88,12 @@ contract Eip712Test is V2TestBase {
 
   /**
    * T712-17 — the Permit2 witness string lists its referenced types in sorted order
-   * @dev T712-01b pins the string byte for byte, which catches a mis-sorted production string only
-   * while the literal it is compared against is itself right. This says the ordering property
-   * directly and against production: the hand-written names are first shown to sort ascending,
-   * then each is shown to occur later in the production string than the one before it. Neither
-   * half is evidence without the other.
+   * @dev T712-01b compares the string byte for byte. That comparison finds a production string
+   * that is sorted wrongly only if the literal in the comparison is correct. This case tests the
+   * ordering property directly against production.
+   * @dev First, the test shows that the hand-written names sort in ascending order. Then the test
+   * shows that each name occurs later in the production string than the name before it. Each of the
+   * two checks is evidence only with the other.
    */
   function test_T712_17_permit2TypeStringSortsItsReferencedTypes() public pure {
     string[] memory names = new string[](6);
@@ -136,7 +137,8 @@ contract Eip712Test is V2TestBase {
 
   /**
    * The order hash matches {SchemaHash} with client data, and clearing it moves the hash
-   * @dev The order hasher with non-empty client data, and the client data moves the hash
+   * @dev The order hasher agrees with {SchemaHash} when `clientData` is not empty. A change of
+   * `clientData` changes the hash.
    */
   function test_T712_orderClientDataStructHash() public view {
     AHV2Order memory order = _sampleOrder();
@@ -214,8 +216,8 @@ contract Eip712Test is V2TestBase {
   /**
    * The solution hash matches {SchemaHash}, and the nonce, `callValues` and `solverData` move the
    * hash
-   * @dev The `solverData` is changed in one entry, then in length, so both its elements and its
-   * count are encoded.
+   * @dev The test changes `callValues` and `solverData` in one entry and then in length. The
+   * hasher therefore encodes both the elements and the count.
    */
   function test_T712_solutionStructHash() public view {
     AHV2Solution memory solution = _sampleSolution();
@@ -259,9 +261,9 @@ contract Eip712Test is V2TestBase {
   /**
    * The approval hash matches the independent encoding, and the order, targets, callValues,
    * solverData and nonce move it
-   * @dev The whole order is a member, encoded by its own struct hash, so the production hasher
-   * takes that hash and the expected side nests the order. One approval ties to one order and to
-   * the targets, `callValues` and `solverData` it specifies.
+   * @dev The whole order is a member, and its own struct hash encodes it. The production hasher
+   * takes that hash, and the expected side nests the order. One approval covers one order and the
+   * targets, `callValues` and `solverData` that the approval specifies.
    */
   function test_T712_solutionApprovalStructHash() public view {
     AHV2Order memory order = _sampleOrder();
@@ -300,7 +302,7 @@ contract Eip712Test is V2TestBase {
 
   /**
    * The hash of each sample {ERC20Allowance} matches {SchemaHash}
-   * @dev An allowance carries no target, so its two members are all the struct encodes
+   * @dev An allowance has no target, so the struct encodes only its two members
    */
   function test_T712_erc20AllowanceStructHash() public view {
     ERC20Allowance[] memory allowances = _sampleAllowances();
@@ -333,13 +335,14 @@ contract Eip712Test is V2TestBase {
     arr[1] = a1;
     arr[2] = a2;
 
-    // expected side is written out element by element, not with abi.encodePacked on the array
+    // The expected side is written out element by element and does not use abi.encodePacked on the
+    // array
     assertEq(keccak256(abi.encodePacked(arr)), keccak256(abi.encode(a0, a1, a2)));
   }
 
   /**
    * T712-ARRAY — the address array hash equals the hash of the words encoded one by one
-   * @dev {CalldataHashLib} against the words of the array, written one by one
+   * @dev Compares {CalldataHashLib} with the words of the array, which the test writes one by one
    */
   function testFuzz_T712_ARRAY_efficientHashLibExt(address[] memory arr) public view {
     bytes memory words;
@@ -353,8 +356,8 @@ contract Eip712Test is V2TestBase {
 
   /**
    * T712-ARRAY — the `bytes[]` hash equals the hash of the element hashes concatenated
-   * @dev {CalldataHashLib} against the concatenation of the hash of each element,
-   * written one by one
+   * @dev Compares {CalldataHashLib} with the concatenation of the hash of each element, which the
+   * test writes one by one
    */
   function testFuzz_T712_ARRAY_bytesArrayHash(bytes[] memory arr) public view {
     bytes memory hashes;
@@ -400,7 +403,7 @@ contract Eip712Test is V2TestBase {
     assertEq(this.extHashSolution(s), SchemaHash.ahv2Solution(s));
   }
 
-  // external wrappers so the calldata overloads are reachable from a memory-built fixture
+  // External wrappers, so a fixture that is built in memory can reach the calldata overloads
   function extHashCall(CallParams calldata c) external pure returns (bytes32) {
     return c.hash();
   }
@@ -493,8 +496,9 @@ contract Eip712Test is V2TestBase {
     });
   }
 
-  /// @dev One target and amount per ERC20 transfer, one target per NFT transfer and one
-  /// `callValues` and `solverData` entry per call of {_sampleOrder}, none of the targets a callee
+  /// @dev One target and one amount for each ERC20 transfer of {_sampleOrder}, one target for each
+  /// NFT transfer, and one `callValues` entry and one `solverData` entry for each call. None of the
+  /// targets is a callee.
   function _sampleSolution() private pure returns (AHV2Solution memory) {
     address[] memory erc20Targets = new address[](2);
     erc20Targets[0] = address(0xBBB1);
@@ -521,14 +525,14 @@ contract Eip712Test is V2TestBase {
     });
   }
 
-  /// @dev Asserts the hand-written names really do sort ascending, which EIP-712 requires
+  /// @dev Asserts that the hand-written names sort in ascending order, as EIP-712 requires
   function _assertSortedNames(string[] memory names) private pure {
     for (uint256 i = 1; i < names.length; i++) {
       assertTrue(_sortsBefore(names[i - 1], names[i]), 'the expected names are themselves sorted');
     }
   }
 
-  /// @dev Asserts each name occurs in `typeString` strictly later than the one before it
+  /// @dev Asserts that each name occurs in `typeString` later than the name before it
   function _assertNamesAppearInOrder(string memory typeString, string[] memory names) private pure {
     uint256 previous;
     for (uint256 i = 0; i < names.length; i++) {

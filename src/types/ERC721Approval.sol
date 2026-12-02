@@ -10,11 +10,11 @@ import {IERC721} from 'openzeppelin-contracts/contracts/token/ERC721/IERC721.sol
 import {EfficientHashLib} from 'solady/utils/EfficientHashLib.sol';
 
 /**
- * @notice One ERC721 transfer of an order: a token that leaves the owner
+ * @notice One ERC721 transfer of an order. The transfer moves a token from the owner.
  * @dev The order does not specify the target of the transfer. The {AHV2Solution} specifies
  * one target for each transfer.
  * @param token The ERC721 contract
- * @param tokenId The token transferred
+ * @param tokenId ID of the token that the hub transfers
  */
 struct ERC721Approval {
   address token;
@@ -40,7 +40,7 @@ library ERC721ApprovalLib {
     }
   }
 
-  /// @dev EIP-712 hash of the array: its member hashes, concatenated and hashed
+  /// @dev EIP-712 hash of the array. The result is the hash of the concatenated member hashes.
   function hash(ERC721Approval[] calldata approvals) internal pure returns (bytes32) {
     bytes32[] memory approvalHashes = approvals.length.malloc();
     for (uint256 i = 0; i < approvals.length; i++) {
@@ -60,8 +60,8 @@ library ERC721ApprovalLib {
     }
   }
 
-  /// @dev The approvals as transfers, each paired with the target at the same index; reverts
-  /// unless there is one target for each approval
+  /// @dev Converts the approvals into transfers. Each transfer has the target at the same index.
+  /// Reverts unless there is one target for each approval.
   function toTransfers(ERC721Approval[] calldata approvals, address[] calldata targets)
     internal
     pure

@@ -6,7 +6,8 @@ import 'ks-common-sc/script/Base.s.sol';
 import 'src/KSAllowanceHubV2.sol';
 
 contract DeployKSAllowanceHubV2Script is BaseScript {
-  /// @dev Part of the CREATE3 salt, so changing it changes the deployed address on every chain
+  /// @dev Part of the CREATE3 salt. A change to the salt changes the deployed address on every
+  /// chain
   string salt = '250926';
 
   function run(string[] memory chainIds) public multiChain(chainIds) {

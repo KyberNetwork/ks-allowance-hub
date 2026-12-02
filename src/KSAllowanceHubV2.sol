@@ -34,10 +34,10 @@ import {IERC721} from 'openzeppelin-contracts/contracts/token/ERC721/IERC721.sol
  * @notice Single approval target for KyberSwap. It transfers an owner's ERC20 and ERC721 tokens
  * and calls whitelisted callees in one transaction. The owner approves this contract instead of
  * each callee.
- * @dev The owner signs an {AHV2Order}, and a solver supplies an {AHV2Solution} for it. The
- * order's `authenticator` selects how it is authorized: by the owner's signature over the order,
- * by the owner's Permit2 signature, or by an {IAHV2Authenticator} the owner has delegated through
- * {AuthDelegator}.
+ * @dev The owner signs an {AHV2Order}. A solver supplies an {AHV2Solution} for the order. The
+ * `authenticator` of the order selects the authorization method: the owner's signature over the
+ * order, the owner's Permit2 signature, or an {IAHV2Authenticator} that the owner delegated
+ * through {AuthDelegator}.
  */
 contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, SettlementContext {
   using CallParamsLib for CallParams[];
@@ -54,7 +54,7 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
    * @param initialAdmin Holder of the default admin role
    * @param initialGuardians Accounts that may pause the hub and revoke callees
    * @param initialRescuers Accounts that may transfer assets held by the hub
-   * @param initialWhitelistedCallees Callees callable from the start
+   * @param initialWhitelistedCallees Callees that the hub may call from the start
    * @param permit2 The canonical Permit2 deployment
    * @param multicall3 The Multicall3 deployment that {forwardCalls} calls
    */
@@ -97,7 +97,8 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
 
     bytes32 orderHash = order.hash();
 
-    // The owner bypasses `order.exclusiveCaller`, and the zero address allows any caller
+    // The owner bypasses `order.exclusiveCaller`. When `order.exclusiveCaller` is the zero address,
+    // any caller is allowed.
     if (
       msg.sender != order.owner && msg.sender != order.exclusiveCaller
         && order.exclusiveCaller != Constants.ADDRESS_ZERO
@@ -105,41 +106,44 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
       revert NotExclusiveCallerOrOwner(msg.sender);
     }
 
-    // The zero address requires the owner's EIP-712 signature over the order. The Permit2 address
-    // requires the owner's Permit2 signature. Any other address must be an {IAHV2Authenticator}
-    // that the owner has delegated.
+    // `order.authenticator` selects the authorization:
+    // - The zero address requires the owner's EIP-712 signature over the order.
+    // - The Permit2 address requires the owner's Permit2 signature.
+    // - Any other address must be an {IAHV2Authenticator} that the owner delegated.
     if (order.authenticator == Constants.ADDRESS_ZERO) {
       if (msg.sender == order.owner && authenticationData.length == 0) {
-        // The owner may call without a signature. A non-zero nonce is then spent and a zero nonce
-        // is not, so an order with a zero nonce may settle more than once.
+        // The owner may call without a signature. In this case the hub spends a non-zero
+        // `order.nonce`, and it spends no zero nonce. Therefore an order with a zero nonce may
+        // settle more than once.
         if (order.nonce != 0) {
           _useUnorderedNonce(order.owner, order.nonce);
         }
       } else {
-        // A caller other than the owner, or the owner passing data, must give the owner's
-        // signature over the order. The check spends `order.nonce` in the owner's namespace, so
-        // each signed order settles at most once.
+        // A caller other than the owner must give the owner's signature over the order. The
+        // owner must also give the signature when the owner passes data. The check spends
+        // `order.nonce` in the owner's namespace. Therefore each signed order settles at most
+        // once.
         if (!_verifySignature(order.owner, order.nonce, orderHash, authenticationData)) {
           revert InvalidOrderSignature();
         }
       }
     } else {
       if (order.authenticator != PERMIT2) {
-        // The owner must have delegated the authenticator. The hub spends no `order.nonce`, so the
-        // authenticator determines whether an order may be settled more than once. The owner has
-        // not signed `solution`, so the hub passes it to the authenticator for checking.
+        // The owner must delegate the authenticator. The hub spends no `order.nonce`. Therefore
+        // the authenticator determines if an order may settle more than once. The owner does not
+        // sign `solution`. Therefore the hub passes `solution` to the authenticator to check.
         if (!authDelegated[order.owner][order.authenticator]) {
           revert AuthenticatorNotDelegated(order.authenticator);
         }
         IAHV2Authenticator(order.authenticator)
           .authenticate(order, orderHash, solution, authenticationData);
       }
-      // On the Permit2 signature transfer flow, Permit2 checks the owner's signature when the ERC20
-      // tokens move
+      // On the Permit2 signature transfer flow, Permit2 checks the owner's signature when it moves
+      // the ERC20 tokens
     }
 
-    // Required from every caller when `order.solutionApprover` is set. The approval spends
-    // `solution.nonce` in the approver's namespace.
+    // Every caller must give the approval when `order.solutionApprover` is set. The check spends
+    // `solution.nonce` in the namespace of the approver.
     if (order.solutionApprover != Constants.ADDRESS_ZERO) {
       bytes32 approvalHash = SolutionApprovalLib.hash(orderHash, solution);
       if (!_verifySignature(
@@ -169,8 +173,8 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
     if (order.authenticator == PERMIT2) {
       order.executeSignatureTransfer(orderHash, solution, authenticationData, PERMIT2);
     } else {
-      // The high byte of `order.flags` divides the ERC20 transfers between the owner's Permit2
-      // allowance and the owner's allowance to the hub
+      // The high byte of `order.flags` sets how many ERC20 transfers use the owner's Permit2
+      // allowance. The other transfers use the owner's allowance to the hub.
       order.erc20Allowances
         .execute(
           order.owner,
@@ -183,7 +187,7 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
 
     order.erc721Approvals.execute(order.owner, solution.erc721Targets);
 
-    // One `solverData` entry for each call.
+    // `solution.solverData` must have one entry for each call.
     if (solution.solverData.length != order.calls.length) {
       revert MismatchedArrayLengths();
     }
@@ -203,8 +207,9 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
     payable
     returns (IMulticall3.Result[] memory results)
   {
-    // Lets a {multicall} batch include calls to other contracts. Neither the pause state nor the
-    // caller is checked, and native value sent with the call remains in the hub.
+    // This function lets a {multicall} batch include calls to other contracts. The function does
+    // not check the pause state or the caller. Native value that the caller sends with the call
+    // remains in the hub.
     return IMulticall3(MULTICALL3).aggregate3(calls);
   }
 
@@ -215,8 +220,9 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
   ) external onlyRoleOrDefaultAdmin(KSRoles.RESCUER_ROLE) {
     for (uint256 i = 0; i < erc20Transfers.length; i++) {
       ERC20Transfer memory transfer = erc20Transfers[i];
-      // A `token` of the native-token address or the zero address transfers native value. A zero
-      // `amount` transfers the whole balance of `token`. A zero `target` is not refused.
+      // A `token` that is the native-token address or the zero address transfers native value. A
+      // zero `amount` transfers the whole balance of `token`. The function does not refuse a zero
+      // `target`.
       if (transfer.amount == 0) {
         transfer.amount = transfer.token.selfBalance();
       }
@@ -231,12 +237,12 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
     emit RescueTokens(erc20Transfers, erc721Transfers);
   }
 
-  /// @dev Reverts when the expiration of `order` or of `solution` has passed
+  /// @dev Reverts when `block.timestamp` is later than the expiration of `order` or of `solution`
   function _checkExpiration(AHV2Order calldata order, AHV2Solution calldata solution)
     internal
     view
   {
-    // A call at the expiration is accepted
+    // The hub accepts a call at the expiration
     if (block.timestamp > order.expiration) {
       revert OrderExpired(order.expiration, block.timestamp);
     }
