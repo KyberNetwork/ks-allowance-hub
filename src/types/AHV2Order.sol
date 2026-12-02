@@ -4,7 +4,6 @@ pragma solidity ^0.8.0;
 import {IKSAllowanceHubV2} from '../interfaces/IKSAllowanceHubV2.sol';
 import {IAHV2Hook} from '../interfaces/base/IAHV2Hook.sol';
 
-import {Constants} from '../libraries/Constants.sol';
 import {MallocBytesLib} from '../libraries/MallocBytesLib.sol';
 
 import {AHV2Solution} from './AHV2Solution.sol';
@@ -121,6 +120,16 @@ library AHV2OrderLib {
     'HookParams(address hook,bytes data)'
     'TokenPermissions(address token,uint256 amount)';
 
+  /// @dev Largest number of hooks in an order
+  uint256 internal constant MAX_HOOKS = 64;
+
+  /// @dev Offset in {AHV2Order-flags} of the bits that select {IAHV2Hook-afterSettlement}
+  uint256 internal constant AFTER_SETTLEMENT_HOOKS_OFFSET = 64;
+
+  /// @dev Offset of the high byte of {AHV2Order-flags}. The byte is the number of leading ERC20
+  /// transfers that the hub draws from the owner's Permit2 allowance.
+  uint256 internal constant PERMIT2_TRANSFERS_OFFSET = 248;
+
   /// @dev EIP-712 hash of the order
   function hash(AHV2Order calldata order) internal pure returns (bytes32) {
     return keccak256(
@@ -178,7 +187,7 @@ library AHV2OrderLib {
     AHV2Solution calldata solution
   ) internal returns (bytes[] memory results) {
     HookParams[] calldata hooks = order.hooks;
-    if (hooks.length > Constants.MAX_HOOKS) {
+    if (hooks.length > MAX_HOOKS) {
       revert IKSAllowanceHubV2.TooManyHooks(hooks.length);
     }
     uint256 flags = order.flags;
@@ -203,7 +212,7 @@ library AHV2OrderLib {
     bytes[] memory beforeSettlementResults
   ) internal {
     HookParams[] calldata hooks = order.hooks;
-    uint256 flags = order.flags >> Constants.AFTER_SETTLEMENT_HOOKS_OFFSET;
+    uint256 flags = order.flags >> AFTER_SETTLEMENT_HOOKS_OFFSET;
 
     for (uint256 i = 0; i < hooks.length; i++) {
       HookParams calldata params = hooks[i];

@@ -3,8 +3,6 @@ pragma solidity ^0.8.0;
 
 import {IKSAllowanceHubV2} from '../interfaces/IKSAllowanceHubV2.sol';
 
-import {Constants} from '../libraries/Constants.sol';
-
 import {ERC20Transfer} from './ERC20Transfer.sol';
 
 import {IAllowanceTransfer} from 'ks-common-sc/src/interfaces/IAllowanceTransfer.sol';
@@ -37,6 +35,9 @@ library ERC20AllowanceLib {
 
   bytes32 internal constant ERC20_ALLOWANCE_TYPEHASH =
     keccak256('ERC20Allowance(address token,uint160 amount)');
+
+  /// @dev Largest number of ERC20 transfers in an order outside the Permit2 signature transfer flow
+  uint256 internal constant MAX_ERC20S = 255;
 
   /// @dev EIP-712 hash of one allowance
   function hash(ERC20Allowance calldata self) internal pure returns (bytes32 digest) {
@@ -76,7 +77,7 @@ library ERC20AllowanceLib {
     uint256 numPermit2Transfers,
     address permit2
   ) internal {
-    if (allowances.length > Constants.MAX_ERC20S) {
+    if (allowances.length > MAX_ERC20S) {
       revert IKSAllowanceHubV2.TooManyERC20s(allowances.length);
     }
     if (numPermit2Transfers > allowances.length) {
@@ -144,6 +145,7 @@ library ERC20AllowanceLib {
     assembly ('memory-safe') {
       permitted := buffer
     }
+
     permit.permitted = permitted;
     permit.nonce = nonce;
     permit.deadline = deadline;
