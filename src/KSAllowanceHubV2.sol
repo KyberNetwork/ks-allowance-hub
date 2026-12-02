@@ -11,7 +11,7 @@ import {SettlementContext} from './base/SettlementContext.sol';
 import {Constants} from './libraries/Constants.sol';
 import {MallocBytesLib} from './libraries/MallocBytesLib.sol';
 
-import {AHV2Order, AHV2OrderLib} from './types/AHV2Order.sol';
+import {AHV2Order} from './types/AHV2Order.sol';
 import {AHV2Solution} from './types/AHV2Solution.sol';
 import {CallParams, CallParamsLib} from './types/CallParams.sol';
 import {ERC20Allowance, ERC20AllowanceLib} from './types/ERC20Allowance.sol';
@@ -171,17 +171,23 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
     // is `order.expiration`, so Permit2 provides the replay protection. When another account calls,
     // the owner's signature also covers the order.
     if (order.authenticator == PERMIT2) {
-      order.executeSignatureTransfer(orderHash, solution, authenticationData, PERMIT2);
+      order.erc20Allowances
+        .executeSignatureTransfer(
+          order.owner,
+          solution.erc20Targets,
+          solution.erc20Amounts,
+          orderHash,
+          order.nonce,
+          order.expiration,
+          authenticationData,
+          PERMIT2
+        );
     } else {
       // The high byte of `order.flags` sets how many ERC20 transfers use the owner's Permit2
       // allowance. The other transfers use the owner's allowance to the hub.
       order.erc20Allowances
-        .execute(
-          order.owner,
-          solution.erc20Targets,
-          solution.erc20Amounts,
-          order.flags >> AHV2OrderLib.PERMIT2_TRANSFERS_OFFSET,
-          PERMIT2
+        .executeAllowanceTransfer(
+          order.owner, solution.erc20Targets, solution.erc20Amounts, order.flags, PERMIT2
         );
     }
 

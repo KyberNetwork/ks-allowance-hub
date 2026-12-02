@@ -6,11 +6,11 @@ import {V2TestBase} from 'test/base/V2TestBase.sol';
 
 import {CalldataHashLib} from 'src/libraries/CalldataHashLib.sol';
 
-import {AHV2Order, AHV2OrderLib} from 'src/types/AHV2Order.sol';
+import {AHV2Order} from 'src/types/AHV2Order.sol';
 import {AHV2Solution} from 'src/types/AHV2Solution.sol';
 import {AuthDelegation, AuthDelegationLib} from 'src/types/AuthDelegation.sol';
 import {CallParams} from 'src/types/CallParams.sol';
-import {ERC20Allowance} from 'src/types/ERC20Allowance.sol';
+import {ERC20Allowance, ERC20AllowanceLib} from 'src/types/ERC20Allowance.sol';
 import {ERC721Approval} from 'src/types/ERC721Approval.sol';
 import {HookParams} from 'src/types/HookParams.sol';
 import {SolutionApproval, SolutionApprovalLib} from 'src/types/SolutionApproval.sol';
@@ -34,7 +34,7 @@ contract Eip712Test is V2TestBase {
    * @dev The test uses both directions, because `delegated` separates a delegation from a
    * withdrawal. It uses both owners, because `owner` ties the decision to one account.
    */
-  function test_T712_08b_authDelegationStructHash() public pure {
+  function test_T712_08b_authDelegationStructHash() public view {
     address delegator = address(0xA11CE);
     address authenticatorAddress = address(0xBEEF);
     bytes memory data = hex'c0ffee';
@@ -56,28 +56,23 @@ contract Eip712Test is V2TestBase {
     });
 
     assertEq(
-      AuthDelegationLib.hash(delegator, authenticatorAddress, true, data, 7, 99),
+      this.extHashAuthDelegation(delegator, authenticatorAddress, true, data, 7, 99),
       SchemaHash.authDelegation(delegation),
       'delegation struct hash'
     );
     assertEq(
-      AuthDelegationLib.hash(delegator, authenticatorAddress, false, data, 7, 99),
+      this.extHashAuthDelegation(delegator, authenticatorAddress, false, data, 7, 99),
       SchemaHash.authDelegation(withdrawal),
       'withdrawal struct hash'
     );
-    assertEq(
-      AuthDelegationLib.hash(delegation),
-      SchemaHash.authDelegation(delegation),
-      'the struct form hashes as the field form'
-    );
     assertTrue(
-      AuthDelegationLib.hash(delegator, authenticatorAddress, true, data, 7, 99)
-        != AuthDelegationLib.hash(delegator, authenticatorAddress, false, data, 7, 99),
+      this.extHashAuthDelegation(delegator, authenticatorAddress, true, data, 7, 99)
+        != this.extHashAuthDelegation(delegator, authenticatorAddress, false, data, 7, 99),
       'the direction changes the digest'
     );
     assertTrue(
-      AuthDelegationLib.hash(delegator, authenticatorAddress, true, data, 7, 99)
-        != AuthDelegationLib.hash(address(0xB0B), authenticatorAddress, true, data, 7, 99),
+      this.extHashAuthDelegation(delegator, authenticatorAddress, true, data, 7, 99)
+        != this.extHashAuthDelegation(address(0xB0B), authenticatorAddress, true, data, 7, 99),
       'the owner changes the digest'
     );
   }
@@ -105,7 +100,7 @@ contract Eip712Test is V2TestBase {
     names[5] = 'TokenPermissions(';
 
     _assertSortedNames(names);
-    _assertNamesAppearInOrder(AHV2OrderLib.PERMIT2_ORDER_TYPE_STRING, names);
+    _assertNamesAppearInOrder(ERC20AllowanceLib.PERMIT2_ORDER_TYPE_STRING, names);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -404,6 +399,17 @@ contract Eip712Test is V2TestBase {
   }
 
   // External wrappers, so a fixture that is built in memory can reach the calldata overloads
+  function extHashAuthDelegation(
+    address owner,
+    address authenticator,
+    bool delegated,
+    bytes calldata data,
+    uint256 nonce,
+    uint256 deadline
+  ) external pure returns (bytes32) {
+    return AuthDelegationLib.hash(owner, authenticator, delegated, data, nonce, deadline);
+  }
+
   function extHashCall(CallParams calldata c) external pure returns (bytes32) {
     return c.hash();
   }

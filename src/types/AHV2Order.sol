@@ -106,29 +106,11 @@ library AHV2OrderLib {
     'HookParams(address hook,bytes data)'
   );
 
-  // forgefmt: disable-next-item
-  /// @dev Completes Permit2's `PermitBatchWitnessTransferFrom` type stub with the order
-  string internal constant PERMIT2_ORDER_TYPE_STRING =
-    'AHV2Order order)'
-    'AHV2Order(address owner,address authenticator,address exclusiveCaller'
-    ',ERC20Allowance[] erc20Allowances,ERC721Approval[] erc721Approvals,HookParams[] hooks'
-    ',CallParams[] calls,uint256 flags,address solutionApprover,uint256 nonce,uint256 expiration'
-    ',bytes clientData)'
-    'CallParams(address callee,bytes ownerData)'
-    'ERC20Allowance(address token,uint160 amount)'
-    'ERC721Approval(address token,uint256 tokenId)'
-    'HookParams(address hook,bytes data)'
-    'TokenPermissions(address token,uint256 amount)';
-
   /// @dev Largest number of hooks in an order
   uint256 internal constant MAX_HOOKS = 64;
 
   /// @dev Offset in {AHV2Order-flags} of the bits that select {IAHV2Hook-afterSettlement}
   uint256 internal constant AFTER_SETTLEMENT_HOOKS_OFFSET = 64;
-
-  /// @dev Offset of the high byte of {AHV2Order-flags}. The byte is the number of leading ERC20
-  /// transfers that the hub draws from the owner's Permit2 allowance.
-  uint256 internal constant PERMIT2_TRANSFERS_OFFSET = 248;
 
   /// @dev EIP-712 hash of the order
   function hash(AHV2Order calldata order) internal pure returns (bytes32) {
@@ -149,33 +131,6 @@ library AHV2OrderLib {
         order.clientData.hashCalldata()
       )
     );
-  }
-
-  /**
-   * @dev Transfers the ERC20 tokens of the order, as `solution` specifies, with a Permit2
-   * signature transfer at `permit2`. `signature` is the owner's signature over the permit. When
-   * the caller is not the owner, the permit also covers the order with hash `orderHash`.
-   */
-  function executeSignatureTransfer(
-    AHV2Order calldata order,
-    bytes32 orderHash,
-    AHV2Solution calldata solution,
-    bytes calldata signature,
-    address permit2
-  ) internal {
-    ISignatureTransfer.PermitBatchTransferFrom memory permit =
-      order.erc20Allowances.toPermitBatchTransferFrom(order.nonce, order.expiration);
-    ISignatureTransfer.SignatureTransferDetails[] memory details =
-      order.erc20Allowances.toSignatureTransferDetails(solution.erc20Targets, solution.erc20Amounts);
-
-    if (msg.sender == order.owner) {
-      ISignatureTransfer(permit2).permitTransferFrom(permit, details, order.owner, signature);
-    } else {
-      ISignatureTransfer(permit2)
-        .permitWitnessTransferFrom(
-          permit, details, order.owner, orderHash, PERMIT2_ORDER_TYPE_STRING, signature
-        );
-    }
   }
 
   /// @dev Calls `beforeSettlement` on each hook whose bit is set in `order.flags`. Returns the

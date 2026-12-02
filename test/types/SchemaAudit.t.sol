@@ -84,7 +84,7 @@ contract SchemaAuditTest is Test {
       string(
         abi.encodePacked(
           PermitHash._PERMIT_BATCH_WITNESS_TRANSFER_FROM_TYPEHASH_STUB,
-          AHV2OrderLib.PERMIT2_ORDER_TYPE_STRING
+          ERC20AllowanceLib.PERMIT2_ORDER_TYPE_STRING
         )
       ),
       JsonBindings.schema_PermitBatchWitnessTransferFrom,
