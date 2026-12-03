@@ -26,7 +26,7 @@ contract DeployKSAllowanceHubV2Script is BaseScript {
     );
 
     (address allowanceHubV2,) =
-      _create3Deploy(keccak256(bytes(string.concat('KSAllowanceHubV2_', salt))), creationCode);
+      _createXDeploy(keccak256(bytes(string.concat('KSAllowanceHubV2_', salt))), creationCode);
     if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) {
       _writeAddress('allowance-hub-v2', allowanceHubV2);
     }
