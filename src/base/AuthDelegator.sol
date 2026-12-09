@@ -38,7 +38,13 @@ abstract contract AuthDelegator is IAuthDelegator, EIP712Nonce, ManagementSimple
     uint256 nonce,
     uint256 deadline,
     bytes calldata signature
-  ) external payable whenNotPaused {
+  ) external payable {
+    // This contract refuses a new delegation while it is paused. It accepts a withdrawal, so that
+    // an owner can remove an authenticator during an incident.
+    if (delegated) {
+      _requireNotPaused();
+    }
+
     if (block.timestamp > deadline) {
       revert DeadlinePassed(deadline, block.timestamp);
     }

@@ -26,7 +26,7 @@ interface IAuthDelegator {
 
   /**
    * @notice Delegates `authenticator` to authenticate `owner`'s orders, or withdraws the delegation
-   * @dev The call reverts while the hub is paused.
+   * @dev The hub refuses a new delegation while it is paused, but accepts a withdrawal.
    * @dev The owner may pass an empty signature. An empty signature spends no nonce. Every other
    * caller must give the owner's signature over the {AuthDelegation}. The function checks any
    * non-empty signature, including one that the owner gives.

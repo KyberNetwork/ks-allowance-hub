@@ -1,6 +1,6 @@
 # Tests
 
-The suite has 221 tests in 20 contracts. Each row links to a test and gives the
+The suite has 223 tests in 20 contracts. Each row links to a test and gives the
 first sentence of its documentation, or of the section heading above it. A test with neither
 takes its ID and description from its name.
 
@@ -10,14 +10,16 @@ takes its ID and description from its name.
 
 | ID | Test | Description |
 | --- | --- | --- |
-| GUARD-01 | [`test_GUARD_01_pauseUnpauseRoundTrip`](admin/Guards.t.sol#L82) | Pause and unpause set `paused()` and emit `Paused` and `Unpaused` |
-| GUARD-02 | [`test_GUARD_02_pauseClosesOrdersAndDelegation`](admin/Guards.t.sol#L101) | A pause closes both settlement paths and delegation |
-| GUARD-03 | [`test_GUARD_03_pauseRolesAreEnforced`](admin/Guards.t.sol#L129) | Pausing needs the guardian or the admin, unpausing needs the admin alone |
-| GUARD-04 | [`test_GUARD_04_expirationBoundaryOnTheOrderEntryPoints`](admin/Guards.t.sol#L163) | An order settles at its expiration time, but not one second later |
-| GUARD-05 | [`test_GUARD_05_pauseTakesPrecedenceOverTheExpiration`](admin/Guards.t.sol#L181) | When both guards would fire, the pause wins, because it runs first |
-| GUARD-06 | [`test_GUARD_06_nativeSpendBoundary`](admin/Guards.t.sol#L206) | The calls may spend up to the value the order was sent with, and not one wei more |
-| GATE-01 | [`test_GATE_01_permit2EntryPointCarriesTheThreeModifiers`](admin/Guards.t.sol#L222) | The Permit2 path is pausable, expiration-checked and native-guarded |
-| GATE-02 | [`test_GATE_02_theUnwatchedGuards`](admin/Guards.t.sol#L280) | An undelegated authenticator and overspent native are refused by `settleOrder` |
+| GUARD-01 | [`test_GUARD_01_pauseUnpauseRoundTrip`](admin/Guards.t.sol#L83) | Pause and unpause set `paused()` and emit `Paused` and `Unpaused` |
+| GUARD-02 | [`test_GUARD_02_pauseClosesOrdersAndNewDelegations`](admin/Guards.t.sol#L102) | A pause closes both settlement paths and new delegations, but not withdrawals |
+| GUARD-02b | [`test_GUARD_02b_relayedWithdrawalWhilePaused`](admin/Guards.t.sol#L147) | A relayer can submit the owner's signed withdrawal while the hub is paused |
+| GUARD-03 | [`test_GUARD_03_pauseRolesAreEnforced`](admin/Guards.t.sol#L184) | Pausing needs the guardian or the admin, unpausing needs the admin alone |
+| GUARD-04 | [`test_GUARD_04_expirationBoundaryOnTheOrderEntryPoints`](admin/Guards.t.sol#L218) | An order settles at its expiration time, but not one second later |
+| GUARD-05 | [`test_GUARD_05_pauseTakesPrecedenceOverTheExpiration`](admin/Guards.t.sol#L236) | When both guards would fire, the pause wins, because it runs first |
+| GUARD-05b | [`test_GUARD_05b_pauseAndDeadlineOnUpdateDelegation`](admin/Guards.t.sol#L260) | On `updateDelegation`, the pause check runs before the deadline check only for a new delegation |
+| GUARD-06 | [`test_GUARD_06_nativeSpendBoundary`](admin/Guards.t.sol#L289) | The calls may spend up to the value the order was sent with, and not one wei more |
+| GATE-01 | [`test_GATE_01_permit2EntryPointCarriesTheThreeModifiers`](admin/Guards.t.sol#L305) | The Permit2 path is pausable, expiration-checked and native-guarded |
+| GATE-02 | [`test_GATE_02_theUnwatchedGuards`](admin/Guards.t.sol#L363) | An undelegated authenticator and overspent native are refused by `settleOrder` |
 
 ## ManagementTest
 

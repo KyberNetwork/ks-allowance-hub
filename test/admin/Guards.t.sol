@@ -5,6 +5,7 @@ import {SignerAuthenticatorBase} from 'test/base/SignerAuthenticatorBase.sol';
 
 import {IAHV2Authenticator} from 'src/interfaces/base/IAHV2Authenticator.sol';
 import {IAuthDelegator} from 'src/interfaces/base/IAuthDelegator.sol';
+import {IUnorderedNonce} from 'src/interfaces/base/IUnorderedNonce.sol';
 
 import {NativeSpendGuard} from 'src/base/NativeSpendGuard.sol';
 
@@ -97,9 +98,13 @@ contract GuardsTest is SignerAuthenticatorBase {
     assertFalse(hub.paused(), 'live again');
   }
 
-  /// GUARD-02 — a pause closes both settlement paths and delegation
-  function test_GUARD_02_pauseClosesOrdersAndDelegation() public {
+  /// GUARD-02 — a pause closes both settlement paths and new delegations, but not withdrawals
+  function test_GUARD_02_pauseClosesOrdersAndNewDelegations() public {
     AHV2AuthenticatorStub mock = new AHV2AuthenticatorStub();
+    AHV2AuthenticatorStub delegatedMock = new AHV2AuthenticatorStub();
+
+    vm.prank(owner);
+    hub.updateDelegation(owner, address(delegatedMock), true, '', 0, vm.getBlockTimestamp(), '');
 
     AHV2Order memory order = _openOrder(90, vm.getBlockTimestamp() + 1 hours);
     AHV2Order memory permitOrder = _permit2Order(90, vm.getBlockTimestamp() + 1 hours, _noCalls());
@@ -122,6 +127,56 @@ contract GuardsTest is SignerAuthenticatorBase {
 
     assertFalse(hub.authDelegated(owner, address(mock)), 'no delegation was recorded');
     assertEq(mock.initCount(), 0, 'and the authenticator was not called');
+
+    vm.expectEmit(true, true, true, true, address(hub));
+    emit IAuthDelegator.UpdateDelegation(owner, address(delegatedMock), false);
+    vm.prank(owner);
+    hub.updateDelegation(owner, address(delegatedMock), false, '', 0, vm.getBlockTimestamp(), '');
+
+    assertFalse(hub.authDelegated(owner, address(delegatedMock)), 'the withdrawal went through');
+    assertTrue(hub.paused(), 'the hub is still paused');
+  }
+
+  /**
+   * GUARD-02b — a relayer can submit the owner's signed withdrawal while the hub is paused
+   * @dev The hub checks the signature while it is paused. A withdrawal with no signature from a
+   * relayer reverts with `InvalidDelegationSignature`.
+   * @dev The signed withdrawal spends its nonce, and a replay of the same signature reverts with
+   * `NonceAlreadyUsed`.
+   */
+  function test_GUARD_02b_relayedWithdrawalWhilePaused() public {
+    AHV2AuthenticatorStub delegatedMock = new AHV2AuthenticatorStub();
+    uint256 nonce = 7;
+    uint256 deadline = vm.getBlockTimestamp() + 1 hours;
+
+    vm.prank(owner);
+    hub.updateDelegation(owner, address(delegatedMock), true, '', 0, deadline, '');
+    bytes memory sig =
+      _signAuthDelegation(ownerKey, owner, address(delegatedMock), false, '', nonce, deadline);
+
+    vm.prank(guardian);
+    hub.pause();
+
+    vm.prank(relayer);
+    vm.expectRevert(IAuthDelegator.InvalidDelegationSignature.selector);
+    hub.updateDelegation(owner, address(delegatedMock), false, '', nonce, deadline, '');
+
+    assertTrue(hub.authDelegated(owner, address(delegatedMock)), 'an unsigned withdrawal fails');
+
+    vm.expectEmit(true, true, true, true, address(hub));
+    emit IAuthDelegator.UpdateDelegation(owner, address(delegatedMock), false);
+    vm.prank(relayer);
+    hub.updateDelegation(owner, address(delegatedMock), false, '', nonce, deadline, sig);
+
+    assertFalse(hub.authDelegated(owner, address(delegatedMock)), 'the withdrawal went through');
+    assertEq(hub.nonces(lNonceKey(owner), nonce >> 8), 1 << (nonce & 0xff), 'the nonce is spent');
+
+    vm.prank(relayer);
+    vm.expectRevert(
+      abi.encodeWithSelector(IUnorderedNonce.NonceAlreadyUsed.selector, lNonceKey(owner), nonce)
+    );
+    hub.updateDelegation(owner, address(delegatedMock), false, '', nonce, deadline, sig);
+
     assertTrue(hub.paused(), 'the hub is still paused');
   }
 
@@ -193,6 +248,34 @@ contract GuardsTest is SignerAuthenticatorBase {
     vm.prank(owner);
     vm.expectRevert(Pausable.EnforcedPause.selector);
     hub.settleOrder(ownerStale, '', _defaultSolution(ownerStale), '');
+  }
+
+  /**
+   * GUARD-05b — on `updateDelegation`, the pause check runs before the deadline check only for a
+   * new delegation
+   * @dev The hub does not check the pause for a withdrawal. While the hub is paused, an expired
+   * withdrawal reverts with `DeadlinePassed`, and an expired delegation reverts with
+   * `EnforcedPause`.
+   */
+  function test_GUARD_05b_pauseAndDeadlineOnUpdateDelegation() public {
+    AHV2AuthenticatorStub delegatedMock = new AHV2AuthenticatorStub();
+    uint256 deadline = vm.getBlockTimestamp() - 1;
+
+    vm.prank(owner);
+    hub.updateDelegation(owner, address(delegatedMock), true, '', 0, vm.getBlockTimestamp(), '');
+
+    vm.prank(guardian);
+    hub.pause();
+
+    vm.prank(owner);
+    vm.expectRevert(Pausable.EnforcedPause.selector);
+    hub.updateDelegation(owner, address(delegatedMock), true, '', 0, deadline, '');
+
+    vm.prank(owner);
+    vm.expectRevert(_deadlinePassed(deadline));
+    hub.updateDelegation(owner, address(delegatedMock), false, '', 0, deadline, '');
+
+    assertTrue(hub.authDelegated(owner, address(delegatedMock)), 'the delegation is unchanged');
   }
 
   // -----------------------------------------------------------------------------------------

@@ -1846,3 +1846,16 @@ Scope: `UnexpectedSignature` is removed. A non-empty signature on the owner's ow
 ### Notes for this run
 
 The suite stays at 221 tests. Rewritten baselines, each to the requested behaviour: SIG-12 (`test_SIG_12_ownerAuthenticationDataIsChecked`) expected `UnexpectedSignature` for any data on the owner's call; SIG-13 (`test_SIG_13_ownerAuthenticationDataSpendsTheNonceFirst`) expected that error before `NonceAlreadyUsed`; the `withData` branch of `testFuzz_SIG_FUZZ_ownerNonce` now passes the owner's signature and expects the nonce spent; DEL-17 (`test_DEL_17_ownerSignatureIsChecked`) expected `UnexpectedSignature` for a signature on the owner's delegation call.
+
+## Run `20261209T000000Z`
+
+Scope: `updateDelegation` withdraws a delegation while the hub is paused; a pause still refuses new delegations.
+
+| Implemented and verified | Developer reviewed | Review ID | Contract / flow and coverage summary | Case IDs and test files / functions | Passing command or blocker |
+|---|---|---|---|---|---|
+| - [x] | - [ ] | `20261209T000000Z/PAUSE-03` | A pause closes both settlement paths and new delegations, which revert `EnforcedPause` with no delegation recorded and the authenticator not called; the owner's withdrawal of an existing delegation succeeds while paused and emits `UpdateDelegation` | GUARD-02 (extended, renamed `test_GUARD_02_pauseClosesOrdersAndNewDelegations`) in `test/admin/Guards.t.sol` | `FOUNDRY_PROFILE=solar forge test --isolate` and `forge test --isolate`: 221 passed, 0 failed |
+| - [x] | - [ ] | `20261209T000000Z/PAUSE-04` | While the hub is paused, a relayer submits the owner's signed withdrawal: an unsigned one reverts `InvalidDelegationSignature`, the signed one emits `UpdateDelegation(owner, authenticator, false)` and spends its nonce, and its replay reverts `NonceAlreadyUsed`. On `updateDelegation` with an expired deadline while paused, a new delegation reverts `EnforcedPause` and a withdrawal reverts `DeadlinePassed` | GUARD-02b `test_GUARD_02b_relayedWithdrawalWhilePaused`, GUARD-05b `test_GUARD_05b_pauseAndDeadlineOnUpdateDelegation` in `test/admin/Guards.t.sol` | `FOUNDRY_PROFILE=solar forge test --isolate` and `forge test --isolate`: 223 passed, 0 failed. Non-vacuity: with HEAD's `whenNotPaused` modifier, both cases fail with `EnforcedPause` |
+
+### Notes for this run
+
+Run `20261120T095617Z/PAUSE-02` closed `updateDelegation` entirely under a pause; this run reopens it for withdrawals only, so GUARD-02 now asserts both the refusal and the withdrawal.

@@ -284,7 +284,8 @@ output of another order with the same recipient cannot satisfy that transfer.
 
 The hub inherits `ManagementSimple` from `ks-common-sc`. The owner holds the default admin role.
 `transferOwnership` transfers the role in one step. Guardians pause the hub and revoke callees. A
-pause stops `settleOrder` and `updateDelegation`.
+pause stops `settleOrder` and new delegations through `updateDelegation`. The hub accepts a
+withdrawal of a delegation while it is paused.
 
 Rescuers and the default admin call `rescueTokens(erc20Transfers, erc721Transfers)` to transfer
 assets that the hub holds. An ERC20 entry with a zero amount transfers the whole balance of the
