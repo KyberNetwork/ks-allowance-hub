@@ -1,0 +1,11 @@
+{
+  "ownerPermit2Allowance": "90736",
+  "ownerPermit2Signature": "116971",
+  "ownerTransfer": "80776",
+  "ownerTransferWithHooks": "380640",
+  "ownerTransferWithNftAndCall": "234542",
+  "relayedDelegatedAuthenticator": "124349",
+  "relayedOrderSignature": "111216",
+  "relayedOrderSignatureWithSolutionApproval": "143603",
+  "relayedPermit2Witness": "121601"
+}
