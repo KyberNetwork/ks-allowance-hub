@@ -785,8 +785,8 @@ contract ForwarderTest is SignerAuthenticatorBase {
     assertEq(reentrant.permitCount(), 1, '`forwardCalls` did relay the permit');
     assertEq(_calleeBalance() - before, amount, 'the reentrant order settled');
     assertEq(callee.callCount(), 1, 'and its call ran');
-    assertEq(callee.seenMsgSender(), owner, 'with the owner as the sender while it ran');
-    assertEq(callee.seenSolver(), address(reentrant), 'and the permit target as the solver');
+    assertEq(callee.seenOrderOwner(), owner, 'with the owner as the order owner while it ran');
+    assertEq(callee.seenOrderSolver(), address(reentrant), 'and the permit target as the solver');
     assertEq(callee.seenSolutionApprover(), address(0), 'and the order names no approver');
     assertTrue(callee.contextMatches(), 'the bundled values match the three getters');
   }

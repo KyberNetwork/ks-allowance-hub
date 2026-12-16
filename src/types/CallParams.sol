@@ -11,7 +11,7 @@ import {EfficientHashLib} from 'solady/utils/EfficientHashLib.sol';
 
 /**
  * @notice A call that the hub makes to a callee for an order
- * @dev The callee may read the owner of the order from {ISettlementContext-msgSender}.
+ * @dev The callee may read the owner of the order from {ISettlementContext-orderOwner}.
  * @param callee Contract that the hub calls. The contract must hold the whitelisted callee role
  * when the call runs.
  * @param ownerData Payload for the callee that the owner signs. The hub passes the payload to

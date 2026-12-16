@@ -151,7 +151,8 @@ library AHV2OrderLib {
     for (uint256 i = 0; i < hooks.length; i++) {
       HookParams calldata params = hooks[i];
       if ((flags >> i) & 1 != 0) {
-        results[i] = IAHV2Hook(params.hook).beforeSettlement(order, orderHash, solution, i);
+        results[i] =
+          IAHV2Hook(params.hook).beforeSettlement(order, orderHash, msg.sender, solution, i);
       } else {
         results[i] = new bytes(0);
       }
@@ -173,7 +174,7 @@ library AHV2OrderLib {
       HookParams calldata params = hooks[i];
       if ((flags >> i) & 1 != 0) {
         IAHV2Hook(params.hook)
-          .afterSettlement(order, orderHash, solution, i, beforeSettlementResults[i]);
+          .afterSettlement(order, orderHash, msg.sender, solution, i, beforeSettlementResults[i]);
       }
     }
   }

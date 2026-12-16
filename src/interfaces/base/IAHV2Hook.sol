@@ -13,6 +13,7 @@ interface IAHV2Hook {
    * flow, the call also happens before Permit2 checks the owner's signature.
    * @param order The order that the hub settles
    * @param orderHash EIP-712 struct hash of `order`
+   * @param solver Account that calls {IKSAllowanceHubV2-settleOrder}
    * @param solution The solution that the hub uses to settle the order
    * @param index Index of the hook's entry in `order.hooks`
    * @return Data that the hub passes to {afterSettlement} as `beforeSettlementResult`
@@ -20,6 +21,7 @@ interface IAHV2Hook {
   function beforeSettlement(
     AHV2Order calldata order,
     bytes32 orderHash,
+    address solver,
     AHV2Solution calldata solution,
     uint256 index
   ) external returns (bytes memory);
@@ -28,6 +30,7 @@ interface IAHV2Hook {
    * @notice The hub calls this function after the calls of the order
    * @param order The order that the hub settles
    * @param orderHash EIP-712 struct hash of `order`
+   * @param solver Account that calls {IKSAllowanceHubV2-settleOrder}
    * @param solution The solution that the hub uses to settle the order
    * @param index Index of the hook's entry in `order.hooks`
    * @param beforeSettlementResult Return value of {beforeSettlement}. The value is empty when
@@ -36,6 +39,7 @@ interface IAHV2Hook {
   function afterSettlement(
     AHV2Order calldata order,
     bytes32 orderHash,
+    address solver,
     AHV2Solution calldata solution,
     uint256 index,
     bytes calldata beforeSettlementResult

@@ -9,13 +9,13 @@ import {ERC721Holder} from 'openzeppelin-contracts/contracts/token/ERC721/utils/
 
 /// @notice Callee that records what the hub passed it, so tests can assert identity and order.
 contract CalleeMock is IAHV2Callee, ERC721Holder {
-  /// @dev Read inside the call, where {msgSender} still returns the owner of the order that the hub
-  /// settles
-  address public seenMsgSender;
-  /// @dev Read inside the call, where {solver} returns the caller of `settleOrder`
-  address public seenSolver;
+  /// @dev Read inside the call, where {orderOwner} still returns the owner of the order that the
+  /// hub settles
+  address public seenOrderOwner;
+  /// @dev Read inside the call, where {orderSolver} returns the caller of `settleOrder`
+  address public seenOrderSolver;
   /// @dev True when the three values that {settlementContext} returned inside the call equal the
-  /// values that {msgSender}, {solver} and {solutionApprover} returned
+  /// values that {orderOwner}, {orderSolver} and {solutionApprover} returned
   bool public contextMatches;
   /// @dev Read inside the call, where {solutionApprover} returns the `solutionApprover` of the
   /// order
@@ -52,12 +52,12 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   }
 
   function _record(bytes calldata data) private returns (bytes memory) {
-    seenMsgSender = ISettlementContext(msg.sender).msgSender();
-    seenSolver = ISettlementContext(msg.sender).solver();
+    seenOrderOwner = ISettlementContext(msg.sender).orderOwner();
+    seenOrderSolver = ISettlementContext(msg.sender).orderSolver();
     seenSolutionApprover = ISettlementContext(msg.sender).solutionApprover();
-    (address contextSender, address contextSolver, address contextApprover) =
+    (address contextOwner, address contextSolver, address contextApprover) =
       ISettlementContext(msg.sender).settlementContext();
-    contextMatches = contextSender == seenMsgSender && contextSolver == seenSolver
+    contextMatches = contextOwner == seenOrderOwner && contextSolver == seenOrderSolver
       && contextApprover == seenSolutionApprover;
     callCount++;
     lastValue = msg.value;
@@ -71,31 +71,31 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   }
 }
 
-/// @notice Callee that calls back into the hub and records {msgSender}, {solver} and
+/// @notice Callee that calls back into the hub and records {orderOwner}, {orderSolver} and
 /// {solutionApprover} before and after the call.
 contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   address public immutable HUB;
   bytes public reentryCalldata;
 
-  /// @dev {msgSender} on entry to a call
+  /// @dev {orderOwner} on entry to a call
   address public seenBefore;
-  /// @dev {msgSender} after the reentry call returns
+  /// @dev {orderOwner} after the reentry call returns
   address public seenAfter;
-  /// @dev {solver} on entry to a call
-  address public seenSolverBefore;
-  /// @dev {solver} after the reentry call returns
-  address public seenSolverAfter;
+  /// @dev {orderSolver} on entry to a call
+  address public seenOrderSolverBefore;
+  /// @dev {orderSolver} after the reentry call returns
+  address public seenOrderSolverAfter;
   /// @dev {solutionApprover} on entry to a call
   address public seenSolutionApproverBefore;
   /// @dev {solutionApprover} after the reentry call returns
   address public seenSolutionApproverAfter;
   /// @dev The three values that {settlementContext} returns on entry to a call
-  address public ctxMsgSenderBefore;
-  address public ctxSolverBefore;
+  address public ctxOrderOwnerBefore;
+  address public ctxOrderSolverBefore;
   address public ctxSolutionApproverBefore;
   /// @dev The three values that {settlementContext} returns after the reentry call returns
-  address public ctxMsgSenderAfter;
-  address public ctxSolverAfter;
+  address public ctxOrderOwnerAfter;
+  address public ctxOrderSolverAfter;
   address public ctxSolutionApproverAfter;
 
   constructor(address hub) {
@@ -113,16 +113,16 @@ contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   }
 
   function _reenter() private returns (bytes memory) {
-    seenBefore = ISettlementContext(HUB).msgSender();
-    seenSolverBefore = ISettlementContext(HUB).solver();
+    seenBefore = ISettlementContext(HUB).orderOwner();
+    seenOrderSolverBefore = ISettlementContext(HUB).orderSolver();
     seenSolutionApproverBefore = ISettlementContext(HUB).solutionApprover();
-    (ctxMsgSenderBefore, ctxSolverBefore, ctxSolutionApproverBefore) =
+    (ctxOrderOwnerBefore, ctxOrderSolverBefore, ctxSolutionApproverBefore) =
       ISettlementContext(HUB).settlementContext();
     (bool ok, bytes memory ret) = HUB.call(reentryCalldata);
-    seenAfter = ISettlementContext(HUB).msgSender();
-    seenSolverAfter = ISettlementContext(HUB).solver();
+    seenAfter = ISettlementContext(HUB).orderOwner();
+    seenOrderSolverAfter = ISettlementContext(HUB).orderSolver();
     seenSolutionApproverAfter = ISettlementContext(HUB).solutionApprover();
-    (ctxMsgSenderAfter, ctxSolverAfter, ctxSolutionApproverAfter) =
+    (ctxOrderOwnerAfter, ctxOrderSolverAfter, ctxSolutionApproverAfter) =
       ISettlementContext(HUB).settlementContext();
     if (!ok) {
       assembly ('memory-safe') {

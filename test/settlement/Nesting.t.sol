@@ -52,7 +52,7 @@ contract NestingTest is SettlementBase {
   }
 
   // -----------------------------------------------------------------------------------------
-  // NEST — the transient msg sender identifies the order owner to a callee, and an order may settle
+  // NEST — the transient order owner identifies the owner to a callee, and an order may settle
   // inside another
   // -----------------------------------------------------------------------------------------
 
@@ -62,9 +62,9 @@ contract NestingTest is SettlementBase {
    * `relayer` submits it on the Permit2 path.
    * @dev Each level `k` except the innermost calls `evils[k]`, which settles level `k + 1` as an
    * order that `evils[k]` owns. The innermost level calls `callee`.
-   * @dev Each `evils[k]` reads {msgSender} before and after its nested order. Level 0 calls
-   * `callee2` last, so the next read detects a level that did not restore the sender of the level
-   * above it.
+   * @dev Each `evils[k]` reads {orderOwner} before and after its nested order. Level 0 calls
+   * `callee2` last, so the next read detects a level that did not restore the order owner of the
+   * level above it.
    * @dev A level with an even index names `approver` as its `solutionApprover` and carries a valid
    * approval. A level with an odd index names no approver. Therefore each level differs from the
    * level above it, and a level that did not restore the approver of the level above it shows.
@@ -99,9 +99,9 @@ contract NestingTest is SettlementBase {
       assertEq(evils[k].seenBefore(), levelOwner, 'a callee sees its level owner on entry');
       assertEq(evils[k].seenAfter(), levelOwner, 'and again once the nested order returned');
       address levelSolver = k == 0 ? topSubmitter : address(evils[k - 1]);
-      assertEq(evils[k].seenSolverBefore(), levelSolver, 'and its submitter on entry');
+      assertEq(evils[k].seenOrderSolverBefore(), levelSolver, 'and its submitter on entry');
       assertEq(
-        evils[k].seenSolverAfter(), levelSolver, 'and its submitter once the nested returned'
+        evils[k].seenOrderSolverAfter(), levelSolver, 'and its submitter once the nested returned'
       );
       assertEq(
         evils[k].seenSolutionApproverBefore(), _levelApprover(k), 'and its approver on entry'
@@ -111,26 +111,26 @@ contract NestingTest is SettlementBase {
         _levelApprover(k),
         'and its approver once the nested returned'
       );
-      assertEq(evils[k].ctxMsgSenderBefore(), levelOwner, 'the bundled owner on entry');
-      assertEq(evils[k].ctxSolverBefore(), levelSolver, 'the bundled solver on entry');
+      assertEq(evils[k].ctxOrderOwnerBefore(), levelOwner, 'the bundled owner on entry');
+      assertEq(evils[k].ctxOrderSolverBefore(), levelSolver, 'the bundled solver on entry');
       assertEq(
         evils[k].ctxSolutionApproverBefore(), _levelApprover(k), 'the bundled approver on entry'
       );
-      assertEq(evils[k].ctxMsgSenderAfter(), levelOwner, 'the bundled owner once restored');
-      assertEq(evils[k].ctxSolverAfter(), levelSolver, 'the bundled solver once restored');
+      assertEq(evils[k].ctxOrderOwnerAfter(), levelOwner, 'the bundled owner once restored');
+      assertEq(evils[k].ctxOrderSolverAfter(), levelSolver, 'the bundled solver once restored');
       assertEq(
         evils[k].ctxSolutionApproverAfter(), _levelApprover(k), 'the bundled approver once restored'
       );
     }
 
     assertEq(callee.callCount(), 1, 'the innermost callee ran once');
-    assertEq(callee.seenMsgSender(), address(evils[depth - 1]), 'the innermost owner');
-    assertEq(callee.seenSolver(), address(evils[depth - 1]), 'the innermost submitter');
+    assertEq(callee.seenOrderOwner(), address(evils[depth - 1]), 'the innermost owner');
+    assertEq(callee.seenOrderSolver(), address(evils[depth - 1]), 'the innermost submitter');
     assertEq(callee.seenSolutionApprover(), _levelApprover(depth), 'the innermost approver');
     _assertCalleeContext(callee);
     assertEq(callee2.callCount(), 1, 'the trailing call of level 0 ran once');
-    assertEq(callee2.seenMsgSender(), owner, 'level 0 owner was restored after the whole chain');
-    assertEq(callee2.seenSolver(), topSubmitter, 'and its submitter');
+    assertEq(callee2.seenOrderOwner(), owner, 'level 0 owner was restored after the whole chain');
+    assertEq(callee2.seenOrderSolver(), topSubmitter, 'and its submitter');
     assertEq(callee2.seenSolutionApprover(), approver, 'and its approver');
     _assertCalleeContext(callee2);
 
@@ -142,8 +142,8 @@ contract NestingTest is SettlementBase {
       _assertEmptySettlement(logs[k], levelOwner, levelOwner, hashes[k]);
     }
 
-    assertEq(hub.msgSender(), address(0), 'nothing is recorded after the call');
-    assertEq(hub.solver(), address(0), 'and no solver');
+    assertEq(hub.orderOwner(), address(0), 'nothing is recorded after the call');
+    assertEq(hub.orderSolver(), address(0), 'and no solver');
     assertEq(hub.solutionApprover(), address(0), 'and no solution approver');
     _assertNoContext();
   }
@@ -187,8 +187,8 @@ contract NestingTest is SettlementBase {
 
     assertEq(nft.ownerOf(NFT_ID), address(receiver), 'the NFT moved to the receiver');
     assertEq(callee.callCount(), 1, 'the callee call of the nested order ran');
-    assertEq(callee.seenMsgSender(), address(receiver), 'under the nested owner');
-    assertEq(callee.seenSolver(), address(receiver), 'submitted by the nested owner');
+    assertEq(callee.seenOrderOwner(), address(receiver), 'under the nested owner');
+    assertEq(callee.seenOrderSolver(), address(receiver), 'submitted by the nested owner');
     assertEq(callee.seenSolutionApprover(), address(0), 'with the approver of the nested order');
     _assertCalleeContext(callee);
 
@@ -203,8 +203,8 @@ contract NestingTest is SettlementBase {
       logs[1], address(receiver), address(receiver), SchemaHash.ahv2Order(nested)
     );
 
-    assertEq(hub.msgSender(), address(0), 'nothing is recorded after the call');
-    assertEq(hub.solver(), address(0), 'and no solver');
+    assertEq(hub.orderOwner(), address(0), 'nothing is recorded after the call');
+    assertEq(hub.orderSolver(), address(0), 'and no solver');
     assertEq(hub.solutionApprover(), address(0), 'and no solution approver');
     _assertNoContext();
   }
@@ -267,25 +267,25 @@ contract NestingTest is SettlementBase {
     assertEq(evil.seenAfter(), outerOwner, 'and the outer owner is restored');
     assertEq(evil.seenSolutionApproverBefore(), approver, 'under the outer approver');
     assertEq(evil.seenSolutionApproverAfter(), approver, 'and the outer approver is restored');
-    assertEq(evil.ctxMsgSenderBefore(), outerOwner, 'the bundled owner on entry');
-    assertEq(evil.ctxSolverBefore(), address(evilOuter), 'the bundled solver on entry');
+    assertEq(evil.ctxOrderOwnerBefore(), outerOwner, 'the bundled owner on entry');
+    assertEq(evil.ctxOrderSolverBefore(), address(evilOuter), 'the bundled solver on entry');
     assertEq(evil.ctxSolutionApproverBefore(), approver, 'the bundled approver on entry');
-    assertEq(evil.ctxMsgSenderAfter(), outerOwner, 'the bundled owner once restored');
-    assertEq(evil.ctxSolverAfter(), address(evilOuter), 'the bundled solver once restored');
+    assertEq(evil.ctxOrderOwnerAfter(), outerOwner, 'the bundled owner once restored');
+    assertEq(evil.ctxOrderSolverAfter(), address(evilOuter), 'the bundled solver once restored');
     assertEq(evil.ctxSolutionApproverAfter(), approver, 'the bundled approver once restored');
     if (p.wrapped) {
       assertEq(evilOuter.seenBefore(), owner, 'the wrapping call runs under its owner');
       assertEq(evilOuter.seenAfter(), owner, 'and its owner is restored');
-      assertEq(evilOuter.seenSolverBefore(), owner, 'and as the solver the submitter');
-      assertEq(evilOuter.seenSolverAfter(), owner, 'which is restored');
+      assertEq(evilOuter.seenOrderSolverBefore(), owner, 'and as the solver the submitter');
+      assertEq(evilOuter.seenOrderSolverAfter(), owner, 'which is restored');
       assertEq(evilOuter.seenSolutionApproverBefore(), address(0), 'and no approver');
       assertEq(evilOuter.seenSolutionApproverAfter(), address(0), 'which is restored');
       assertEq(evilOuter.ctxSolutionApproverBefore(), address(0), 'as the bundled value');
       assertEq(evilOuter.ctxSolutionApproverAfter(), address(0), 'and once restored');
     }
     assertEq(callee.callCount(), 1, 'the nested callee ran once');
-    assertEq(callee.seenMsgSender(), nestedOrderOwner, 'under the nested owner');
-    assertEq(callee.seenSolver(), address(evil), 'submitted by the callee that settled it');
+    assertEq(callee.seenOrderOwner(), nestedOrderOwner, 'under the nested owner');
+    assertEq(callee.seenOrderSolver(), address(evil), 'submitted by the callee that settled it');
     assertEq(callee.seenSolutionApprover(), address(0), 'with the approver of the nested order');
     _assertCalleeContext(callee);
 
@@ -298,8 +298,8 @@ contract NestingTest is SettlementBase {
     _assertEmptySettlement(logs[base], address(evilOuter), outerOwner, outerHash);
     _assertEmptySettlement(logs[base + 1], address(evil), nestedOrderOwner, nestedHash);
 
-    assertEq(hub.msgSender(), address(0), 'nothing is recorded after the call');
-    assertEq(hub.solver(), address(0), 'and no solver');
+    assertEq(hub.orderOwner(), address(0), 'nothing is recorded after the call');
+    assertEq(hub.orderSolver(), address(0), 'and no solver');
     assertEq(hub.solutionApprover(), address(0), 'and no solution approver');
     _assertNoContext();
   }
@@ -326,8 +326,8 @@ contract NestingTest is SettlementBase {
       hub.nonces(lNonceKey(address(evil)), 0), 1 << 7, "burned against the callee's own bitmap"
     );
     assertEq(hub.nonces(lNonceKey(owner), 0), 0, "and not against the owner's");
-    assertEq(hub.msgSender(), address(0), 'nothing is recorded after the call');
-    assertEq(hub.solver(), address(0), 'and no solver');
+    assertEq(hub.orderOwner(), address(0), 'nothing is recorded after the call');
+    assertEq(hub.orderSolver(), address(0), 'and no solver');
     assertEq(hub.solutionApprover(), address(0), 'and no solution approver');
     _assertNoContext();
   }
@@ -404,9 +404,8 @@ contract NestingTest is SettlementBase {
 
   /// @dev Asserts that {settlementContext} returns the three zero addresses
   function _assertNoContext() internal view {
-    (address contextSender, address contextSolver, address contextApprover) =
-      hub.settlementContext();
-    assertEq(contextSender, address(0), 'the bundled owner is empty');
+    (address contextOwner, address contextSolver, address contextApprover) = hub.settlementContext();
+    assertEq(contextOwner, address(0), 'the bundled owner is empty');
     assertEq(contextSolver, address(0), 'the bundled solver is empty');
     assertEq(contextApprover, address(0), 'the bundled approver is empty');
   }

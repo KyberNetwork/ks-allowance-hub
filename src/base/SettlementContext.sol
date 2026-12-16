@@ -17,11 +17,11 @@ import {TransientSlot} from 'openzeppelin-contracts/contracts/utils/TransientSlo
 abstract contract SettlementContext is ISettlementContext {
   using TransientSlot for *;
 
-  /// @dev Sets `owner` as {msgSender}, the caller as {solver} and `solutionApprover_` as
+  /// @dev Sets `owner` as {orderOwner}, the caller as {orderSolver} and `solutionApprover_` as
   /// {solutionApprover} for the call
   modifier setSettlementContext(address owner, address solutionApprover_) {
-    TransientSlot.AddressSlot ownerSlot = Constants.MSG_SENDER_SLOT.asAddress();
-    TransientSlot.AddressSlot solverSlot = Constants.SOLVER_SLOT.asAddress();
+    TransientSlot.AddressSlot ownerSlot = Constants.ORDER_OWNER_SLOT.asAddress();
+    TransientSlot.AddressSlot solverSlot = Constants.ORDER_SOLVER_SLOT.asAddress();
     TransientSlot.AddressSlot approverSlot = Constants.SOLUTION_APPROVER_SLOT.asAddress();
     address previousOwner = ownerSlot.tload();
     address previousSolver = solverSlot.tload();
@@ -36,13 +36,13 @@ abstract contract SettlementContext is ISettlementContext {
   }
 
   /// @inheritdoc ISettlementContext
-  function msgSender() public view returns (address sender) {
-    return Constants.MSG_SENDER_SLOT.asAddress().tload();
+  function orderOwner() public view returns (address) {
+    return Constants.ORDER_OWNER_SLOT.asAddress().tload();
   }
 
   /// @inheritdoc ISettlementContext
-  function solver() public view returns (address) {
-    return Constants.SOLVER_SLOT.asAddress().tload();
+  function orderSolver() public view returns (address) {
+    return Constants.ORDER_SOLVER_SLOT.asAddress().tload();
   }
 
   /// @inheritdoc ISettlementContext
@@ -53,8 +53,8 @@ abstract contract SettlementContext is ISettlementContext {
   /// @inheritdoc ISettlementContext
   function settlementContext() public view returns (address, address, address) {
     return (
-      Constants.MSG_SENDER_SLOT.asAddress().tload(),
-      Constants.SOLVER_SLOT.asAddress().tload(),
+      Constants.ORDER_OWNER_SLOT.asAddress().tload(),
+      Constants.ORDER_SOLVER_SLOT.asAddress().tload(),
       Constants.SOLUTION_APPROVER_SLOT.asAddress().tload()
     );
   }

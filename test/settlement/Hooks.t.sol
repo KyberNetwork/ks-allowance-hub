@@ -272,7 +272,7 @@ contract HooksTest is SettlementBase {
   }
 
   /**
-   * HOOK-07 — a hook receives the order, its hash, the solution and the index of its entry
+   * HOOK-07 — a hook receives the order, its hash, the solver, the solution and its index
    * @dev The order has two hooks, so the indices are 0 and 1. The test assembles the expected
    * calldata from the hook interface, and the order hash from the bound schema.
    * @dev The after call of each hook carries the result that its own before call returned.
@@ -292,19 +292,23 @@ contract HooksTest is SettlementBase {
     bytes32 orderHash = SchemaHash.ahv2Order(order);
 
     vm.expectCall(
-      address(hook), abi.encodeCall(IAHV2Hook.beforeSettlement, (order, orderHash, solution, 0)), 1
-    );
-    vm.expectCall(
-      address(hook2), abi.encodeCall(IAHV2Hook.beforeSettlement, (order, orderHash, solution, 1)), 1
-    );
-    vm.expectCall(
       address(hook),
-      abi.encodeCall(IAHV2Hook.afterSettlement, (order, orderHash, solution, 0, hex'a0')),
+      abi.encodeCall(IAHV2Hook.beforeSettlement, (order, orderHash, owner, solution, 0)),
       1
     );
     vm.expectCall(
       address(hook2),
-      abi.encodeCall(IAHV2Hook.afterSettlement, (order, orderHash, solution, 1, hex'a1')),
+      abi.encodeCall(IAHV2Hook.beforeSettlement, (order, orderHash, owner, solution, 1)),
+      1
+    );
+    vm.expectCall(
+      address(hook),
+      abi.encodeCall(IAHV2Hook.afterSettlement, (order, orderHash, owner, solution, 0, hex'a0')),
+      1
+    );
+    vm.expectCall(
+      address(hook2),
+      abi.encodeCall(IAHV2Hook.afterSettlement, (order, orderHash, owner, solution, 1, hex'a1')),
       1
     );
 
@@ -316,11 +320,12 @@ contract HooksTest is SettlementBase {
   }
 
   /**
-   * HOOK-08 — the hooks run while `msgSender` returns the owner and `solver` returns the submitter
+   * HOOK-08 — the hooks run while `orderOwner` returns the owner and `orderSolver` returns the
+   * submitter, and the hooks receive the submitter as `solver`
    * @dev A relayer submits, so the owner is not the caller of the hub. The order names `approver`
    * as its `solutionApprover`, and the solution carries the approval.
    */
-  function test_HOOK_08_hooksRunWhileMsgSenderIsTheOwner() public {
+  function test_HOOK_08_hooksSeeTheOrderOwnerAndTheSolver() public {
     AHV2Order memory order = _openAhv2Order(
       address(authenticator),
       new ERC20Allowance[](0),
@@ -337,10 +342,10 @@ contract HooksTest is SettlementBase {
     vm.prank(relayer);
     hub.settleOrder(order, auth, solution, approval);
 
-    assertEq(hook.seenMsgSenderBefore(), owner, 'the before call saw the owner');
-    assertEq(hook.seenMsgSenderAfter(), owner, 'and so did the after call');
-    assertEq(hook.seenSolverBefore(), relayer, 'the before call saw the relayer as the solver');
-    assertEq(hook.seenSolverAfter(), relayer, 'and so did the after call');
+    assertEq(hook.seenOrderOwnerBefore(), owner, 'the before call saw the owner');
+    assertEq(hook.seenOrderOwnerAfter(), owner, 'and so did the after call');
+    assertEq(hook.seenOrderSolverBefore(), relayer, 'the before call saw the relayer as solver');
+    assertEq(hook.seenOrderSolverAfter(), relayer, 'and so did the after call');
     assertEq(hook.seenSolutionApproverBefore(), approver, 'the before call saw the approver');
     assertEq(hook.seenSolutionApproverAfter(), approver, 'and so did the after call');
     assertTrue(hook.contextMatchesBefore(), 'the bundled values of the before call match');

@@ -28,14 +28,16 @@ contract HookMock is IAHV2Hook {
   /// @dev The `beforeSettlementResult` that the after call receives
   bytes public receivedBeforeResult;
 
-  /// @dev {msgSender} of the hub that each call reads
-  address public seenMsgSenderBefore;
-  address public seenMsgSenderAfter;
-  address public seenSolverBefore;
+  /// @dev {orderOwner} of the hub that each call reads
+  address public seenOrderOwnerBefore;
+  address public seenOrderOwnerAfter;
+  address public seenOrderSolverBefore;
   /// @dev True when {settlementContext} returned the values of the three getters in the before call
+  /// and the `solver` argument equals {ISettlementContext-orderSolver}
   bool public contextMatchesBefore;
-  address public seenSolverAfter;
+  address public seenOrderSolverAfter;
   /// @dev True when {settlementContext} returned the values of the three getters in the after call
+  /// and the `solver` argument equals {ISettlementContext-orderSolver}
   bool public contextMatchesAfter;
   /// @dev {solutionApprover} of the hub that each call reads
   address public seenSolutionApproverBefore;
@@ -76,6 +78,7 @@ contract HookMock is IAHV2Hook {
   function beforeSettlement(
     AHV2Order calldata order,
     bytes32 orderHash,
+    address solver,
     AHV2Solution calldata,
     uint256 index
   ) external returns (bytes memory) {
@@ -88,13 +91,14 @@ contract HookMock is IAHV2Hook {
     lastOrderHash = orderHash;
     lastBeforeIndex = index;
     beforeData = order.hooks[index].data;
-    seenMsgSenderBefore = ISettlementContext(msg.sender).msgSender();
-    seenSolverBefore = ISettlementContext(msg.sender).solver();
+    seenOrderOwnerBefore = ISettlementContext(msg.sender).orderOwner();
+    seenOrderSolverBefore = ISettlementContext(msg.sender).orderSolver();
     seenSolutionApproverBefore = ISettlementContext(msg.sender).solutionApprover();
-    (address contextSender, address contextSolver, address contextApprover) =
+    (address contextOwner, address contextSolver, address contextApprover) =
       ISettlementContext(msg.sender).settlementContext();
-    contextMatchesBefore = contextSender == seenMsgSenderBefore && contextSolver == seenSolverBefore
-      && contextApprover == seenSolutionApproverBefore;
+    contextMatchesBefore = contextOwner == seenOrderOwnerBefore
+      && contextSolver == seenOrderSolverBefore && contextApprover == seenSolutionApproverBefore
+      && solver == seenOrderSolverBefore;
     if (observing) {
       balanceAtBefore = IERC20(observedToken).balanceOf(observedAccount);
     }
@@ -105,6 +109,7 @@ contract HookMock is IAHV2Hook {
   function afterSettlement(
     AHV2Order calldata order,
     bytes32 orderHash,
+    address solver,
     AHV2Solution calldata,
     uint256 index,
     bytes calldata beforeSettlementResult
@@ -118,13 +123,14 @@ contract HookMock is IAHV2Hook {
     lastOrderHash = orderHash;
     afterData = order.hooks[index].data;
     receivedBeforeResult = beforeSettlementResult;
-    seenMsgSenderAfter = ISettlementContext(msg.sender).msgSender();
-    seenSolverAfter = ISettlementContext(msg.sender).solver();
+    seenOrderOwnerAfter = ISettlementContext(msg.sender).orderOwner();
+    seenOrderSolverAfter = ISettlementContext(msg.sender).orderSolver();
     seenSolutionApproverAfter = ISettlementContext(msg.sender).solutionApprover();
-    (address contextSender, address contextSolver, address contextApprover) =
+    (address contextOwner, address contextSolver, address contextApprover) =
       ISettlementContext(msg.sender).settlementContext();
-    contextMatchesAfter = contextSender == seenMsgSenderAfter && contextSolver == seenSolverAfter
-      && contextApprover == seenSolutionApproverAfter;
+    contextMatchesAfter = contextOwner == seenOrderOwnerAfter
+      && contextSolver == seenOrderSolverAfter && contextApprover == seenSolutionApproverAfter
+      && solver == seenOrderSolverAfter;
     if (observing) {
       balanceAtAfter = IERC20(observedToken).balanceOf(observedAccount);
     }

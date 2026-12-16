@@ -102,11 +102,11 @@ HookParams(address hook,bytes data)
 `order.flags` selects the calls that the hub makes to each hook. Any address may be a hook. A hook
 needs no role.
 
-The hub calls `IAHV2Hook` with the order, the order hash, the solution and the index of the hook's
-entry in `order.hooks`. The hook reads its own `data` from the order at that index. The hub passes
-the result of `beforeSettlement` to `afterSettlement` as `beforeSettlementResult`. The result is
-empty when `flags` does not select `beforeSettlement` for the hook. A hook reverts to refuse the
-order.
+The hub calls `IAHV2Hook` with the order, the order hash, the solver, the solution and the index of
+the hook's entry in `order.hooks`. The hook reads its own `data` from the order at that index. The
+hub passes the result of `beforeSettlement` to `afterSettlement` as `beforeSettlementResult`. The
+result is empty when `flags` does not select `beforeSettlement` for the hook. A hook reverts to
+refuse the order.
 
 When `order.authenticator` is the Permit2 address, the `beforeSettlement` hooks run before Permit2
 checks the permit signature.
@@ -253,16 +253,16 @@ received.
 The hub has no `receive` function. Therefore a callee cannot refund native value to the hub.
 `msg.value` that the order does not spend remains in the hub.
 
-While an order settles, `msgSender()` returns the owner of the order. Therefore a callee can
-identify the owner. `solver()` returns the caller of `settleOrder`. `solutionApprover()` returns the
-`solutionApprover` of the order. `settlementContext()` returns these three values in one call. When
-an order settles inside another order, all three values return to the values of the outer order
-after the inner order returns.
+While an order settles, `orderOwner()` returns the owner of the order. Therefore a callee can
+identify the owner. `orderSolver()` returns the caller of `settleOrder`. `solutionApprover()`
+returns the `solutionApprover` of the order. `settlementContext()` returns these three values in
+one call. When an order settles inside another order, all three values return to the values of the
+outer order after the inner order returns.
 
 A callee must treat `solverData` as untrusted input. The owner does not sign `solverData`.
 
 A call to a callee may settle another order of any authenticator. After the inner order returns,
-`msgSender()` returns the owner of the outer order again. The hub refuses no order because the
+`orderOwner()` returns the owner of the outer order again. The hub refuses no order because the
 order settles inside another order.
 
 ### Reentrancy and hooks
@@ -348,7 +348,7 @@ overrides `V2TestBase._artifactsDir()` with the path of `test/artifacts/` inside
 
 CI runs `FOUNDRY_PROFILE=solar forge test -vvv --isolate`. This command executes each top-level call as its own
 transaction. The command clears transient state between calls. An example of transient state is the
-value that `msgSender()` returns. Therefore a test can observe transient state only from inside a
+value that `orderOwner()` returns. Therefore a test can observe transient state only from inside a
 call to a callee.
 
 The tests check the EIP-712 type strings against the struct declarations. The check uses

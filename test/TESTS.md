@@ -85,7 +85,7 @@ takes its ID and description from its name.
 | MC-05 | [`test_MC_05_plainNativeTransferIsRefused`](batching/Multicall.t.sol#L194) | The hub has no `receive`, so a bare transfer cannot leave native value in the hub |
 | MC-09 | [`test_MC_09_aFrontRunDelegationDoesNotUnwindTheBatch`](batching/Multicall.t.sol#L213) | A delegation relayed through `forwardCalls` with `allowFailure` set survives a front-run, so the order after it in the batch still settles |
 | MC-06 | [`test_MC_06_approveASignerAndSpendOnItInOneBatch`](batching/Multicall.t.sol#L296) | One batch approves a signer at an authenticator and then spends on it |
-| MC-FUZZ | [`testFuzz_MC_FUZZ_valueNeedsAnAllPayableBatch`](batching/Multicall.t.sol#L384) | A batch with native value succeeds only when every selector in it is payable |
+| MC-FUZZ | [`testFuzz_MC_FUZZ_valueNeedsAnAllPayableBatch`](batching/Multicall.t.sol#L386) | A batch with native value succeeds only when every selector in it is payable |
 
 ## DelegationTest
 
@@ -229,10 +229,10 @@ takes its ID and description from its name.
 | HOOK-04 | [`test_HOOK_04_noHooks`](settlement/Hooks.t.sol#L193) | An order with no hooks settles and runs its callee call |
 | HOOK-05 | [`test_HOOK_05_flagsSelectTheCalls`](settlement/Hooks.t.sol#L211) | The flags of the order select which of the two calls each hook receives |
 | HOOK-06 | [`testFuzz_HOOK_06_flagsSelectTheCalls`](settlement/Hooks.t.sol#L252) | Only bits 0 and 64 of the flags select the calls of the one hook |
-| HOOK-07 | [`test_HOOK_07_hooksReceiveTheOrderTheSolutionAndTheirIndex`](settlement/Hooks.t.sol#L280) | A hook receives the order, its hash, the solution and the index of its entry |
-| HOOK-08 | [`test_HOOK_08_hooksRunWhileMsgSenderIsTheOwner`](settlement/Hooks.t.sol#L323) | The hooks run while `msgSender` returns the owner and `solver` returns the submitter |
-| HOOK-09 | [`test_HOOK_09_signaturesBindTheHooks`](settlement/Hooks.t.sol#L357) | Both signatures cover the hooks |
-| HOOK-10 | [`test_HOOK_10_theAfterHookSeesTheCalls`](settlement/Hooks.t.sol#L416) | The after hook observes the effects of the calls |
+| HOOK-07 | [`test_HOOK_07_hooksReceiveTheOrderTheSolutionAndTheirIndex`](settlement/Hooks.t.sol#L280) | A hook receives the order, its hash, the solver, the solution and the index of its entry |
+| HOOK-08 | [`test_HOOK_08_hooksSeeTheOrderOwnerAndTheSolver`](settlement/Hooks.t.sol#L328) | The hooks run while `orderOwner` returns the owner and `orderSolver` returns the submitter, and the hooks receive the submitter as `solver` |
+| HOOK-09 | [`test_HOOK_09_signaturesBindTheHooks`](settlement/Hooks.t.sol#L362) | Both signatures cover the hooks |
+| HOOK-10 | [`test_HOOK_10_theAfterHookSeesTheCalls`](settlement/Hooks.t.sol#L421) | The after hook observes the effects of the calls |
 
 ## NestingTest
 

@@ -353,8 +353,10 @@ contract MulticallTest is SignerAuthenticatorBase {
       'and the order spent on it in the same transaction'
     );
     assertEq(callee.callCount(), 1, 'the callee call ran once');
-    assertEq(callee.seenMsgSender(), owner, 'for the owner, not for the relayer who submitted');
-    assertEq(callee.seenSolver(), relayer, 'the delegatecall keeps the multicall caller as solver');
+    assertEq(callee.seenOrderOwner(), owner, 'for the owner, not for the relayer who submitted');
+    assertEq(
+      callee.seenOrderSolver(), relayer, 'the delegatecall keeps the multicall caller as solver'
+    );
     assertEq(callee.seenSolutionApprover(), address(0), 'and the order names no approver');
     assertTrue(callee.contextMatches(), 'the bundled values match the three getters');
     assertEq(

@@ -1872,3 +1872,16 @@ Scope: the settlement context records the `solutionApprover` of the order as a t
 ### Notes for this run
 
 The suite went from 223 to 224 tests. `CalleeMock` and `HookMock` record whether `settlementContext()` matches the three getters in one `bool` that shares the slot of the solver address, to keep the gas snapshots near the hub cost. The modifier argument is named `solutionApprover_`, because `solutionApprover` is the name of a function of the same contract.
+
+## Run `20261216T070000Z`
+
+Scope: `IAHV2Hook` passes the solver to `beforeSettlement` and `afterSettlement`, between the order hash and the solution. The settlement context getters `msgSender()` and `solver()` are now `orderOwner()` and `orderSolver()`.
+
+| Implemented and verified | Developer reviewed | Review ID | Contract / flow and coverage summary | Case IDs and test files / functions | Passing command or blocker |
+|---|---|---|---|---|---|
+| - [x] | - [ ] | `20261216T070000Z/HOOK-SOLVER-01` | A hook receives the caller of `settleOrder` as the `solver` argument of both `beforeSettlement` and `afterSettlement`, equal to `orderSolver()`, when a relayer submits and the owner is not the caller. The hub passes the exact calldata, with the solver after the order hash | HOOK-07 and HOOK-08 in `test/settlement/Hooks.t.sol`; `contextMatchesBefore` and `contextMatchesAfter` in `test/mocks/HookMock.sol` | `FOUNDRY_PROFILE=solar forge test --isolate` and `forge test --isolate`: 224 passed, 0 failed. Non-vacuity: with the hub passing `address(0)` in `beforeSettlement`, HOOK-07 and HOOK-08 fail; with `address(0)` in `afterSettlement`, HOOK-07 and HOOK-08 fail |
+| - [x] | - [ ] | `20261216T070000Z/CTX-RENAME-01` | `orderOwner()` returns the owner and `orderSolver()` returns the caller of `settleOrder`, and `settlementContext()` returns them with `solutionApprover()`, in hooks, callees, nested orders and batched calls. The transient slots use the namespaces `ks-allowance-hub.order-owner` and `ks-allowance-hub.order-solver` | HOOK-08 in `test/settlement/Hooks.t.sol`; OWN-03 in `test/settlement/Calls.t.sol`; MC-06 in `test/batching/Multicall.t.sol`; FWD-REENTRY-01 in `test/batching/Forwarder.t.sol`; NEST-01 to NEST-04 and NEST-06 in `test/settlement/Nesting.t.sol`; recording mocks in `test/mocks/CalleeMocks.sol` and `test/mocks/HookMock.sol` | `FOUNDRY_PROFILE=solar forge test --isolate` and `forge test --isolate`: 224 passed, 0 failed |
+
+### Notes for this run
+
+The suite stays at 224 tests. `HookMock` extends its packed `contextMatches` flags with the `solver` argument, so it adds no storage.
