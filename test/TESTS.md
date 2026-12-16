@@ -1,6 +1,6 @@
 # Tests
 
-The suite has 223 tests in 20 contracts. Each row links to a test and gives the
+The suite has 224 tests in 20 contracts. Each row links to a test and gives the
 first sentence of its documentation, or of the section heading above it. A test with neither
 takes its ID and description from its name.
 
@@ -68,8 +68,8 @@ takes its ID and description from its name.
 | FWD-PAUSE-01 | [`test_FWD_PAUSE_01_forwardStillWorksWhilePaused`](batching/Forwarder.t.sol#L695) | A pause does not close `forwardCalls` |
 | FWD-VALUE-01 | [`test_FWD_VALUE_01_valueSentWithForwardIsStranded`](batching/Forwarder.t.sol#L720) | Value sent with `forwardCalls` remains in the hub, not Multicall3 |
 | FWD-REENTRY-01 | [`test_FWD_REENTRY_01_relayedPermitMayReenterTheHub`](batching/Forwarder.t.sol#L750) | A relayed permit may reenter the hub and start an order |
-| FWD-23 | [`test_FWD_23_multicall3RelaysWhenCalledDirectly`](batching/Forwarder.t.sol#L794) | Multicall3 relays a permit and a failing call in the same way when the test calls it directly |
-| FWD-24 | [`test_FWD_24_hubForwardsThroughMulticall3`](batching/Forwarder.t.sol#L828) | `hub.forwardCalls` calls the target with Multicall3 as the caller |
+| FWD-23 | [`test_FWD_23_multicall3RelaysWhenCalledDirectly`](batching/Forwarder.t.sol#L796) | Multicall3 relays a permit and a failing call in the same way when the test calls it directly |
+| FWD-24 | [`test_FWD_24_hubForwardsThroughMulticall3`](batching/Forwarder.t.sol#L830) | `hub.forwardCalls` calls the target with Multicall3 as the caller |
 
 ## MulticallTest
 
@@ -77,14 +77,14 @@ takes its ID and description from its name.
 
 | ID | Test | Description |
 | --- | --- | --- |
-| MC-01 | [`test_MC_01_permitAndOrderInOneBatch`](batching/Multicall.t.sol#L49) | A permit and the order that uses the approval share one transaction, with value |
-| MC-02 | [`test_MC_02_batchIsBoundedAsAWhole`](batching/Multicall.t.sol#L89) | Each sub-call can spend the value, but the batch as a whole cannot spend it twice |
-| MC-03 | [`test_MC_03_subCallRevertBubbles`](batching/Multicall.t.sol#L114) | The revert of a sub-call arrives at the caller with its arguments intact |
-| MC-04 | [`test_MC_04_twoOrdersInOneBatch`](batching/Multicall.t.sol#L132) | Two independent orders in one batch both settle, in the order of the batch |
-| MC-07 | [`test_MC_07_gasIsMeasuredPerEntry`](batching/Multicall.t.sol#L165) | `multicall` measures the gas of each entry on its own and does not report a running total of the batch |
-| MC-05 | [`test_MC_05_plainNativeTransferIsRefused`](batching/Multicall.t.sol#L196) | The hub has no `receive`, so a bare transfer cannot leave native value in the hub |
-| MC-09 | [`test_MC_09_aFrontRunDelegationDoesNotUnwindTheBatch`](batching/Multicall.t.sol#L215) | A delegation relayed through `forwardCalls` with `allowFailure` set survives a front-run, so the order after it in the batch still settles |
-| MC-06 | [`test_MC_06_approveASignerAndSpendOnItInOneBatch`](batching/Multicall.t.sol#L298) | One batch approves a signer at an authenticator and then spends on it |
+| MC-01 | [`test_MC_01_permitAndOrderInOneBatch`](batching/Multicall.t.sol#L47) | A permit and the order that uses the approval share one transaction, with value |
+| MC-02 | [`test_MC_02_batchIsBoundedAsAWhole`](batching/Multicall.t.sol#L87) | Each sub-call can spend the value, but the batch as a whole cannot spend it twice |
+| MC-03 | [`test_MC_03_subCallRevertBubbles`](batching/Multicall.t.sol#L112) | The revert of a sub-call arrives at the caller with its arguments intact |
+| MC-04 | [`test_MC_04_twoOrdersInOneBatch`](batching/Multicall.t.sol#L130) | Two independent orders in one batch both settle, in the order of the batch |
+| MC-07 | [`test_MC_07_gasIsMeasuredPerEntry`](batching/Multicall.t.sol#L163) | `multicall` measures the gas of each entry on its own and does not report a running total of the batch |
+| MC-05 | [`test_MC_05_plainNativeTransferIsRefused`](batching/Multicall.t.sol#L194) | The hub has no `receive`, so a bare transfer cannot leave native value in the hub |
+| MC-09 | [`test_MC_09_aFrontRunDelegationDoesNotUnwindTheBatch`](batching/Multicall.t.sol#L213) | A delegation relayed through `forwardCalls` with `allowFailure` set survives a front-run, so the order after it in the batch still settles |
+| MC-06 | [`test_MC_06_approveASignerAndSpendOnItInOneBatch`](batching/Multicall.t.sol#L296) | One batch approves a signer at an authenticator and then spends on it |
 | MC-FUZZ | [`testFuzz_MC_FUZZ_valueNeedsAnAllPayableBatch`](batching/Multicall.t.sol#L384) | A batch with native value succeeds only when every selector in it is payable |
 
 ## DelegationTest
@@ -179,13 +179,13 @@ takes its ID and description from its name.
 
 | ID | Test | Description |
 | --- | --- | --- |
-| OWN-01 | [`test_OWN_01_callsRunInOrder`](settlement/Calls.t.sol#L54) | The calls run in the order listed |
-| OWN-02 | [`test_OWN_02_witnessBindsCalls`](settlement/Calls.t.sol#L90) | The Permit2 witness covers the calls that the owner signed |
-| OWN-03 | [`test_OWN_03_authenticationBindsCalls`](settlement/Calls.t.sol#L125) | The delegated path refuses an order whose calls change after the signature of the authenticator |
-| OWN-07 | [`test_OWN_07_eventListsTheValueOfEachCall`](settlement/Calls.t.sol#L172) | The event lists the value of each call that has a value, in order |
-| CALLEE-01 | [`test_CALLEE_01_unwhitelistedCalleeIsRejected`](settlement/Calls.t.sol#L222) | The hub refuses a callee without the role and rolls back the whole order, including the earlier calls |
-| CALLEE-02 | [`test_CALLEE_02_guardianRevokeStopsTheNextOrder`](settlement/Calls.t.sol#L270) | A guardian can revoke the role of a callee, and the next order fails |
-| CALLEE-03 | [`test_CALLEE_03_eachCalleeCalledOnce`](settlement/Calls.t.sol#L296) | The hub calls every whitelisted callee in the list exactly once, with its own data |
+| OWN-01 | [`test_OWN_01_callsRunInOrder`](settlement/Calls.t.sol#L51) | The calls run in the order listed |
+| OWN-02 | [`test_OWN_02_witnessBindsCalls`](settlement/Calls.t.sol#L87) | The Permit2 witness covers the calls that the owner signed |
+| OWN-03 | [`test_OWN_03_authenticationBindsCalls`](settlement/Calls.t.sol#L122) | The delegated path refuses an order whose calls change after the signature of the authenticator |
+| OWN-07 | [`test_OWN_07_eventListsTheValueOfEachCall`](settlement/Calls.t.sol#L171) | The event lists the value of each call that has a value, in order |
+| CALLEE-01 | [`test_CALLEE_01_unwhitelistedCalleeIsRejected`](settlement/Calls.t.sol#L221) | The hub refuses a callee without the role and rolls back the whole order, including the earlier calls |
+| CALLEE-02 | [`test_CALLEE_02_guardianRevokeStopsTheNextOrder`](settlement/Calls.t.sol#L269) | A guardian can revoke the role of a callee, and the next order fails |
+| CALLEE-03 | [`test_CALLEE_03_eachCalleeCalledOnce`](settlement/Calls.t.sol#L295) | The hub calls every whitelisted callee in the list exactly once, with its own data |
 
 ## EventsTest
 
@@ -223,16 +223,16 @@ takes its ID and description from its name.
 
 | ID | Test | Description |
 | --- | --- | --- |
-| HOOK-01 | [`test_HOOK_01_hooksRunAroundTheSettlementOnTheDelegatedEntryPoint`](settlement/Hooks.t.sol#L44) | The hooks run around the whole order on the delegated path, and each hook reads its own entry |
-| HOOK-02 | [`test_HOOK_02_hooksRunAroundThePermit2EntryPoint`](settlement/Hooks.t.sol#L112) | The hooks run around the order on the Permit2 path, and the after hook runs after the calls |
-| HOOK-03 | [`test_HOOK_03_aRevertingHookRevertsTheOrder`](settlement/Hooks.t.sol#L159) | A hook that reverts makes the whole order revert |
-| HOOK-04 | [`test_HOOK_04_noHooks`](settlement/Hooks.t.sol#L196) | An order with no hooks settles and runs its callee call |
-| HOOK-05 | [`test_HOOK_05_flagsSelectTheCalls`](settlement/Hooks.t.sol#L214) | The flags of the order select which of the two calls each hook receives |
-| HOOK-06 | [`testFuzz_HOOK_06_flagsSelectTheCalls`](settlement/Hooks.t.sol#L255) | Only bits 0 and 64 of the flags select the calls of the one hook |
-| HOOK-07 | [`test_HOOK_07_hooksReceiveTheOrderTheSolutionAndTheirIndex`](settlement/Hooks.t.sol#L283) | A hook receives the order, its hash, the solution and the index of its entry |
-| HOOK-08 | [`test_HOOK_08_hooksRunWhileMsgSenderIsTheOwner`](settlement/Hooks.t.sol#L325) | The hooks run while `msgSender` returns the owner and `solver` returns the submitter |
-| HOOK-09 | [`test_HOOK_09_signaturesBindTheHooks`](settlement/Hooks.t.sol#L352) | Both signatures cover the hooks |
-| HOOK-10 | [`test_HOOK_10_theAfterHookSeesTheCalls`](settlement/Hooks.t.sol#L411) | The after hook observes the effects of the calls |
+| HOOK-01 | [`test_HOOK_01_hooksRunAroundTheSettlementOnTheDelegatedEntryPoint`](settlement/Hooks.t.sol#L41) | The hooks run around the whole order on the delegated path, and each hook reads its own entry |
+| HOOK-02 | [`test_HOOK_02_hooksRunAroundThePermit2EntryPoint`](settlement/Hooks.t.sol#L109) | The hooks run around the order on the Permit2 path, and the after hook runs after the calls |
+| HOOK-03 | [`test_HOOK_03_aRevertingHookRevertsTheOrder`](settlement/Hooks.t.sol#L156) | A hook that reverts makes the whole order revert |
+| HOOK-04 | [`test_HOOK_04_noHooks`](settlement/Hooks.t.sol#L193) | An order with no hooks settles and runs its callee call |
+| HOOK-05 | [`test_HOOK_05_flagsSelectTheCalls`](settlement/Hooks.t.sol#L211) | The flags of the order select which of the two calls each hook receives |
+| HOOK-06 | [`testFuzz_HOOK_06_flagsSelectTheCalls`](settlement/Hooks.t.sol#L252) | Only bits 0 and 64 of the flags select the calls of the one hook |
+| HOOK-07 | [`test_HOOK_07_hooksReceiveTheOrderTheSolutionAndTheirIndex`](settlement/Hooks.t.sol#L280) | A hook receives the order, its hash, the solution and the index of its entry |
+| HOOK-08 | [`test_HOOK_08_hooksRunWhileMsgSenderIsTheOwner`](settlement/Hooks.t.sol#L323) | The hooks run while `msgSender` returns the owner and `solver` returns the submitter |
+| HOOK-09 | [`test_HOOK_09_signaturesBindTheHooks`](settlement/Hooks.t.sol#L357) | Both signatures cover the hooks |
+| HOOK-10 | [`test_HOOK_10_theAfterHookSeesTheCalls`](settlement/Hooks.t.sol#L416) | The after hook observes the effects of the calls |
 
 ## NestingTest
 
@@ -241,10 +241,11 @@ takes its ID and description from its name.
 | ID | Test | Description |
 | --- | --- | --- |
 | NEST-01 | [`testFuzz_NEST_01_nestedOrdersRestoreEachOwner`](settlement/Nesting.t.sol#L72) | Orders that nest inside calls settle, and each level sees its owner |
-| NEST-02 | [`test_NEST_02_receiverHookSettlesAnOrderInsideAnOrder`](settlement/Nesting.t.sol#L133) | The ERC721 receiver hook of an order may settle an order |
-| NEST-03 | [`testFuzz_NEST_03_anOrderSettlesInsideAnotherOnEveryEntryPoint`](settlement/Nesting.t.sol#L196) | An order settles inside another on the delegated and Permit2 paths, as outer and as nested order |
-| NEST-04 | [`test_NEST_04_revokeNonceIsReachableFromInsideAnOrder`](settlement/Nesting.t.sol#L262) | A callee's `revokeNonce` inside an order spends the nonce in the callee's namespace |
-| NEST-05 | [`test_NEST_05_nestedOrderCannotSpendTheOuterValue`](settlement/Nesting.t.sol#L289) | A nested order cannot spend the outer order's value |
+| NEST-02 | [`test_NEST_02_receiverHookSettlesAnOrderInsideAnOrder`](settlement/Nesting.t.sol#L160) | The ERC721 receiver hook of an order may settle an order |
+| NEST-03 | [`testFuzz_NEST_03_anOrderSettlesInsideAnotherOnEveryEntryPoint`](settlement/Nesting.t.sol#L230) | An order settles inside another on the delegated and Permit2 paths, as outer and as nested order |
+| NEST-04 | [`test_NEST_04_revokeNonceIsReachableFromInsideAnOrder`](settlement/Nesting.t.sol#L312) | A callee's `revokeNonce` inside an order spends the nonce in the callee's namespace |
+| NEST-05 | [`test_NEST_05_nestedOrderCannotSpendTheOuterValue`](settlement/Nesting.t.sol#L341) | A nested order cannot spend the outer order's value |
+| NEST-06 | [`test_NEST_06_outsideASettlementTheContextIsEmpty`](settlement/Nesting.t.sol#L384) | Outside a settlement, the context holds the zero address |
 
 ## OrderSignatureTest
 

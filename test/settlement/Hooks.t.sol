@@ -317,7 +317,8 @@ contract HooksTest is SettlementBase {
 
   /**
    * HOOK-08 — the hooks run while `msgSender` returns the owner and `solver` returns the submitter
-   * @dev A relayer submits, so the owner is not the caller of the hub.
+   * @dev A relayer submits, so the owner is not the caller of the hub. The order names `approver`
+   * as its `solutionApprover`, and the solution carries the approval.
    */
   function test_HOOK_08_hooksRunWhileMsgSenderIsTheOwner() public {
     AHV2Order memory order = _openAhv2Order(
@@ -328,15 +329,22 @@ contract HooksTest is SettlementBase {
       0,
       vm.getBlockTimestamp() + 1 hours
     );
+    order.solutionApprover = approver;
     bytes memory auth = _authOf(order);
+    AHV2Solution memory solution = _defaultSolution(order);
+    bytes memory approval = _signSolutionApproval(approverKey, order, solution);
 
     vm.prank(relayer);
-    hub.settleOrder(order, auth, _defaultSolution(order), '');
+    hub.settleOrder(order, auth, solution, approval);
 
     assertEq(hook.seenMsgSenderBefore(), owner, 'the before call saw the owner');
     assertEq(hook.seenMsgSenderAfter(), owner, 'and so did the after call');
     assertEq(hook.seenSolverBefore(), relayer, 'the before call saw the relayer as the solver');
     assertEq(hook.seenSolverAfter(), relayer, 'and so did the after call');
+    assertEq(hook.seenSolutionApproverBefore(), approver, 'the before call saw the approver');
+    assertEq(hook.seenSolutionApproverAfter(), approver, 'and so did the after call');
+    assertTrue(hook.contextMatchesBefore(), 'the bundled values of the before call match');
+    assertTrue(hook.contextMatchesAfter(), 'the bundled values of the after call match');
   }
 
   /**

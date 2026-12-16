@@ -15,4 +15,8 @@ library Constants {
 
   /// @dev Transient slot of {SettlementContext-solver}
   bytes32 internal constant SOLVER_SLOT = bytes32(erc7201('ks-allowance-hub.solver'));
+
+  /// @dev Transient slot of {SettlementContext-solutionApprover}
+  bytes32 internal constant SOLUTION_APPROVER_SLOT =
+    bytes32(erc7201('ks-allowance-hub.solution-approver'));
 }

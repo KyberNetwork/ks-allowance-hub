@@ -254,8 +254,10 @@ The hub has no `receive` function. Therefore a callee cannot refund native value
 `msg.value` that the order does not spend remains in the hub.
 
 While an order settles, `msgSender()` returns the owner of the order. Therefore a callee can
-identify the owner. `solver()` returns the caller of `settleOrder`. When an order settles inside
-another order, both values return to the values of the outer order after the inner order returns.
+identify the owner. `solver()` returns the caller of `settleOrder`. `solutionApprover()` returns the
+`solutionApprover` of the order. `settlementContext()` returns these three values in one call. When
+an order settles inside another order, all three values return to the values of the outer order
+after the inner order returns.
 
 A callee must treat `solverData` as untrusted input. The owner does not sign `solverData`.
 

@@ -89,7 +89,7 @@ contract KSAllowanceHubV2 is IKSAllowanceHubV2, AuthDelegator, Multicall, Settle
     external
     payable
     whenNotPaused
-    setSettlementContext(order.owner)
+    setSettlementContext(order.owner, order.solutionApprover)
     guardNativeSpend
     returns (bytes[] memory results)
   {

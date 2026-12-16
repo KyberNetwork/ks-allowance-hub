@@ -142,6 +142,8 @@ contract CallsTest is SettlementBase {
     assertEq(callee.callCount(), 1, 'the signed call ran once');
     assertEq(callee.seenMsgSender(), owner, 'for the owner');
     assertEq(callee.seenSolver(), relayer, 'and the relayer who submitted is the solver');
+    assertEq(callee.seenSolutionApprover(), address(0), 'and the order names no approver');
+    assertTrue(callee.contextMatches(), 'the bundled values match the three getters');
     assertEq(hook.sequenceLength(), 2, 'the hook still bracketed the order');
 
     AHV2Order memory signed = _ahv2Order(

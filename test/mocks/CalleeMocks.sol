@@ -14,6 +14,12 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   address public seenMsgSender;
   /// @dev Read inside the call, where {solver} returns the caller of `settleOrder`
   address public seenSolver;
+  /// @dev True when the three values that {settlementContext} returned inside the call equal the
+  /// values that {msgSender}, {solver} and {solutionApprover} returned
+  bool public contextMatches;
+  /// @dev Read inside the call, where {solutionApprover} returns the `solutionApprover` of the
+  /// order
+  address public seenSolutionApprover;
   /// @dev Counts the calls
   uint256 public callCount;
   uint256 public lastValue;
@@ -48,6 +54,11 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   function _record(bytes calldata data) private returns (bytes memory) {
     seenMsgSender = ISettlementContext(msg.sender).msgSender();
     seenSolver = ISettlementContext(msg.sender).solver();
+    seenSolutionApprover = ISettlementContext(msg.sender).solutionApprover();
+    (address contextSender, address contextSolver, address contextApprover) =
+      ISettlementContext(msg.sender).settlementContext();
+    contextMatches = contextSender == seenMsgSender && contextSolver == seenSolver
+      && contextApprover == seenSolutionApprover;
     callCount++;
     lastValue = msg.value;
     lastData = data;
@@ -60,8 +71,8 @@ contract CalleeMock is IAHV2Callee, ERC721Holder {
   }
 }
 
-/// @notice Callee that calls back into the hub and records {msgSender} and {solver} before and
-/// after the call.
+/// @notice Callee that calls back into the hub and records {msgSender}, {solver} and
+/// {solutionApprover} before and after the call.
 contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   address public immutable HUB;
   bytes public reentryCalldata;
@@ -74,6 +85,18 @@ contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   address public seenSolverBefore;
   /// @dev {solver} after the reentry call returns
   address public seenSolverAfter;
+  /// @dev {solutionApprover} on entry to a call
+  address public seenSolutionApproverBefore;
+  /// @dev {solutionApprover} after the reentry call returns
+  address public seenSolutionApproverAfter;
+  /// @dev The three values that {settlementContext} returns on entry to a call
+  address public ctxMsgSenderBefore;
+  address public ctxSolverBefore;
+  address public ctxSolutionApproverBefore;
+  /// @dev The three values that {settlementContext} returns after the reentry call returns
+  address public ctxMsgSenderAfter;
+  address public ctxSolverAfter;
+  address public ctxSolutionApproverAfter;
 
   constructor(address hub) {
     HUB = hub;
@@ -92,9 +115,15 @@ contract ReentrantCalleeMock is IAHV2Callee, ERC721Holder {
   function _reenter() private returns (bytes memory) {
     seenBefore = ISettlementContext(HUB).msgSender();
     seenSolverBefore = ISettlementContext(HUB).solver();
+    seenSolutionApproverBefore = ISettlementContext(HUB).solutionApprover();
+    (ctxMsgSenderBefore, ctxSolverBefore, ctxSolutionApproverBefore) =
+      ISettlementContext(HUB).settlementContext();
     (bool ok, bytes memory ret) = HUB.call(reentryCalldata);
     seenAfter = ISettlementContext(HUB).msgSender();
     seenSolverAfter = ISettlementContext(HUB).solver();
+    seenSolutionApproverAfter = ISettlementContext(HUB).solutionApprover();
+    (ctxMsgSenderAfter, ctxSolverAfter, ctxSolutionApproverAfter) =
+      ISettlementContext(HUB).settlementContext();
     if (!ok) {
       assembly ('memory-safe') {
         revert(add(ret, 0x20), mload(ret))

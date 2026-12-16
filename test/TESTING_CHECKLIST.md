@@ -1859,3 +1859,16 @@ Scope: `updateDelegation` withdraws a delegation while the hub is paused; a paus
 ### Notes for this run
 
 Run `20261120T095617Z/PAUSE-02` closed `updateDelegation` entirely under a pause; this run reopens it for withdrawals only, so GUARD-02 now asserts both the refusal and the withdrawal.
+
+## Run `20261216T000000Z`
+
+Scope: the settlement context records the `solutionApprover` of the order as a third value, next to `msgSender()` and `solver()`, and `settlementContext()` returns all three in one call.
+
+| Implemented and verified | Developer reviewed | Review ID | Contract / flow and coverage summary | Case IDs and test files / functions | Passing command or blocker |
+|---|---|---|---|---|---|
+| - [x] | - [ ] | `20261216T000000Z/CTX-01` | While an order settles, `solutionApprover()` returns the `solutionApprover` of the order, and `settlementContext()` returns the owner, the solver and the approver, equal to the three getters. A hook and a callee read both, in an order with a non-zero approver and a valid approval, and in orders with no approver | HOOK-08 (extended) in `test/settlement/Hooks.t.sol`; OWN-03 in `test/settlement/Calls.t.sol`; MC-06 in `test/batching/Multicall.t.sol`; FWD-REENTRY-01 in `test/batching/Forwarder.t.sol`; recording mocks in `test/mocks/CalleeMocks.sol` and `test/mocks/HookMock.sol` | `FOUNDRY_PROFILE=solar forge test --isolate` and `forge test --isolate`: 224 passed, 0 failed |
+| - [x] | - [ ] | `20261216T000000Z/CTX-02` | An inner order has another approver than the outer order: each level of a nested chain reads its own approver on entry, and reads it again after the inner order returns. After the call, `solutionApprover()` and `settlementContext()` return zero addresses | NEST-01, NEST-02, NEST-03, NEST-04 (extended) and NEST-06 (new) in `test/settlement/Nesting.t.sol` | `FOUNDRY_PROFILE=solar forge test --isolate` and `forge test --isolate`: 224 passed, 0 failed. Non-vacuity: with the modifier storing `address(0)` instead of the approver, HOOK-08, NEST-01 and NEST-03 fail; with `settlementContext()` returning the solver and the owner swapped, OWN-03, MC-06, FWD-REENTRY-01, HOOK-08, NEST-01 and NEST-03 fail |
+
+### Notes for this run
+
+The suite went from 223 to 224 tests. `CalleeMock` and `HookMock` record whether `settlementContext()` matches the three getters in one `bool` that shares the slot of the solver address, to keep the gas snapshots near the hub cost. The modifier argument is named `solutionApprover_`, because `solutionApprover` is the name of a function of the same contract.

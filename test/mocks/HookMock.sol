@@ -32,7 +32,14 @@ contract HookMock is IAHV2Hook {
   address public seenMsgSenderBefore;
   address public seenMsgSenderAfter;
   address public seenSolverBefore;
+  /// @dev True when {settlementContext} returned the values of the three getters in the before call
+  bool public contextMatchesBefore;
   address public seenSolverAfter;
+  /// @dev True when {settlementContext} returned the values of the three getters in the after call
+  bool public contextMatchesAfter;
+  /// @dev {solutionApprover} of the hub that each call reads
+  address public seenSolutionApproverBefore;
+  address public seenSolutionApproverAfter;
 
   /// @dev The before call returns this value
   bytes public beforeResult;
@@ -83,6 +90,11 @@ contract HookMock is IAHV2Hook {
     beforeData = order.hooks[index].data;
     seenMsgSenderBefore = ISettlementContext(msg.sender).msgSender();
     seenSolverBefore = ISettlementContext(msg.sender).solver();
+    seenSolutionApproverBefore = ISettlementContext(msg.sender).solutionApprover();
+    (address contextSender, address contextSolver, address contextApprover) =
+      ISettlementContext(msg.sender).settlementContext();
+    contextMatchesBefore = contextSender == seenMsgSenderBefore && contextSolver == seenSolverBefore
+      && contextApprover == seenSolutionApproverBefore;
     if (observing) {
       balanceAtBefore = IERC20(observedToken).balanceOf(observedAccount);
     }
@@ -108,6 +120,11 @@ contract HookMock is IAHV2Hook {
     receivedBeforeResult = beforeSettlementResult;
     seenMsgSenderAfter = ISettlementContext(msg.sender).msgSender();
     seenSolverAfter = ISettlementContext(msg.sender).solver();
+    seenSolutionApproverAfter = ISettlementContext(msg.sender).solutionApprover();
+    (address contextSender, address contextSolver, address contextApprover) =
+      ISettlementContext(msg.sender).settlementContext();
+    contextMatchesAfter = contextSender == seenMsgSenderAfter && contextSolver == seenSolverAfter
+      && contextApprover == seenSolutionApproverAfter;
     if (observing) {
       balanceAtAfter = IERC20(observedToken).balanceOf(observedAccount);
     }
