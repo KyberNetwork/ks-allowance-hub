@@ -4,8 +4,8 @@
   "ownerTransfer": "81249",
   "ownerTransferWithHooks": "391298",
   "ownerTransferWithNftAndCall": "239742",
-  "relayedDelegatedAuthenticator": "124823",
-  "relayedOrderSignature": "111689",
-  "relayedOrderSignatureWithSolutionApproval": "144077",
+  "relayedDelegatedAuthenticator": "124812",
+  "relayedOrderSignature": "111411",
+  "relayedOrderSignatureWithSolutionApproval": "143521",
   "relayedPermit2Witness": "122100"
 }

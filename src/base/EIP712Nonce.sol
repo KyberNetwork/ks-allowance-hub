@@ -21,6 +21,7 @@ abstract contract EIP712Nonce is UnorderedNonce, EIP712 {
   ) internal returns (bool) {
     _useUnorderedNonce(signer, nonce);
 
-    return SignatureChecker.isValidSignatureNow(signer, _hashTypedDataV4(structHash), signature);
+    return
+      SignatureChecker.isValidSignatureNowCalldata(signer, _hashTypedDataV4(structHash), signature);
   }
 }
